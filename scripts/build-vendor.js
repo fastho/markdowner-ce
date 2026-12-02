@@ -11,11 +11,7 @@ const out = path.join(root, 'src', 'renderer', 'vendor');
 fs.rmSync(out, { recursive: true, force: true });
 fs.mkdirSync(out, { recursive: true });
 
-const PRISM_LANGUAGES = [
-  'markup-templating', 'clike', 'c', 'cpp', 'csharp', 'java', 'kotlin', 'swift', 'go', 'rust',
-  'python', 'ruby', 'php', 'typescript', 'jsx', 'tsx', 'json', 'yaml', 'toml', 'ini', 'sql',
-  'bash', 'powershell', 'docker', 'diff', 'markdown', 'graphql', 'scss', 'lua', 'r',
-];
+const PRISM_LANGUAGES = require('./prism-languages');
 
 // Toast UI ships its own copy of DOMPurify 2.3.3 (2021) inlined in its bundle and calls it
 // directly in several places (rendering, HTML blocks, paste) – the customHTMLSanitizer option

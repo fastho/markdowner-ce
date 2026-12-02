@@ -1,7 +1,7 @@
 {
   "name": "markdowner",
   "productName": "Markdowner",
-  "version": "0.4.2",
+  "version": "0.5.0",
   "description": "Markdown-Editor/Viewer mit Raw- und WYSIWYG-Bearbeitung",
   "private": true,
   "author": "fastho",
@@ -12,13 +12,14 @@
   },
   "scripts": {
     "build:vendor": "node scripts/build-vendor.js && node scripts/build-notices.js",
+    "build:quicklook": "node scripts/build-quicklook.js",
     "build:icon": "electron scripts/build-icon.js",
     "build:dmg-background": "electron scripts/build-dmg-background.js",
     "prestart": "npm run build:vendor",
     "start": "electron .",
     "predist": "node scripts/check-release.js",
-    "dist": "npm run build:vendor && electron-builder --mac dmg zip",
-    "dist:dir": "npm run build:vendor && electron-builder --mac dir",
+    "dist": "npm run build:vendor && npm run build:quicklook && electron-builder --mac dmg zip",
+    "dist:dir": "npm run build:vendor && npm run build:quicklook && electron-builder --mac dir",
     "release:patch": "npm version patch -m \"Version %s\" && npm run dist",
     "release:minor": "npm version minor -m \"Version %s\" && npm run dist",
     "release:major": "npm version major -m \"Version %s\" && npm run dist"
@@ -45,6 +46,7 @@
       "src/**/*",
       "package.json"
     ],
+    "afterSign": "scripts/after-sign.js",
     "fileAssociations": [
       {
         "ext": [

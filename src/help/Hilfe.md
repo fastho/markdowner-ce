@@ -166,6 +166,12 @@ Damit Preisangaben wie 5$ bis 10$ nicht als Formel gelten, darf direkt nach dem 
 
 Alle drei verwenden ein helles, schlichtes Layout unabhängig vom Erscheinungsbild der App.
 
+## Vorschau im Finder
+
+Markdowner bringt eine Quick-Look-Vorschau mit: Markdown-Datei im Finder auswählen und die **Leertaste** drücken – das Dokument erscheint gestaltet wie im Modus *Lesen*, mit Tabellen, Code-Hervorhebung und Formeln. **Öffnen mit Markdowner** oben rechts öffnet es zum Bearbeiten.
+
+Die Vorschau steht bereit, sobald Markdowner einmal gestartet wurde. Sie liest nur das Dokument selbst, nichts daneben und nichts aus dem Internet. Deshalb zeigt sie statt Bildern einen Platzhalter mit dem Bildnamen, und Mermaid-Diagramme erscheinen als Quelltext.
+
 ## Einstellungen
 
 Unter **Markdowner → Einstellungen** (⌘,) oder über das Regler-Symbol oben links stellst du Schriftart und Schriftgröße ein – getrennt für die gestaltete Ansicht, den Raw-Editor und Code. Zur Auswahl stehen Voreinstellungen und alle auf deinem Mac installierten Schriften. Änderungen wirken sofort in allen Fenstern; **Zurücksetzen** stellt die Standardwerte wieder her.

@@ -1,6 +1,6 @@
 # Markdowner Community Edition
 
-Markdown-Editor und -Viewer für macOS. Schreiben im Quelltext, direkt im gestalteten Dokument oder in beidem nebeneinander – mit Suchen & Ersetzen, Gliederung, internen Links, Tabellen mit Spaltenbreiten, Diagrammen (Mermaid), Formeln (KaTeX), Bildern als Dateien und Export nach HTML und PDF.
+Markdown-Editor und -Viewer für macOS. Schreiben im Quelltext, direkt im gestalteten Dokument oder in beidem nebeneinander – mit Suchen & Ersetzen, Gliederung, internen Links, Tabellen mit Spaltenbreiten, Diagrammen (Mermaid), Formeln (KaTeX), Bildern als Dateien, Export nach HTML und PDF sowie einer Quick-Look-Vorschau im Finder (Leertaste).
 
 ![Markdowner](build/icon.png)
 
@@ -34,11 +34,12 @@ Aufbau, Architektur und Sicherheitskonzept stehen in den Abschnitten unten und i
 - `src/preload.js` – Schnittstelle zwischen Fenster und Hauptprozess
 - `src/renderer/` – Oberfläche: Editor-Kern, Suche, Seitenleiste, Tabellen, Einstellungen
 - `src/help/` – eingebaute Hilfe und Lizenzhinweise
+- `quicklook/` – Quick-Look-Erweiterung (Swift + derselbe Markdown-Renderer in JavaScriptCore); braucht zum Bauen den Swift-Compiler (`xcode-select --install`)
 - `scripts/` – Bündeln der Bibliotheken, Icons, Lizenzhinweise, Versionsprüfung
 
 ## Sicherheit
 
-Markdowner zeigt fremde Dokumente an und ist entsprechend abgeschottet: isolierte, sandboxed Fenster ohne Node-Zugriff, strikte Content-Security-Policy, aktueller HTML-Filter (DOMPurify), Dateizugriff nur nach eigener Buchführung des Hauptprozesses. Sicherheitslücken bitte vertraulich melden – siehe [SECURITY.md](SECURITY.md).
+Markdowner zeigt fremde Dokumente an und ist entsprechend abgeschottet: isolierte, sandboxed Fenster ohne Node-Zugriff, strikte Content-Security-Policy, aktueller HTML-Filter (DOMPurify), Dateizugriff nur nach eigener Buchführung des Hauptprozesses. Die Quick-Look-Erweiterung läuft in der App-Sandbox und liest nur die angezeigte Datei. Sicherheitslücken bitte vertraulich melden – siehe [SECURITY.md](SECURITY.md).
 
 ## Lizenz
 

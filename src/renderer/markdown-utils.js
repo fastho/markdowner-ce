@@ -1,6 +1,7 @@
 /*
  * Pure Markdown helpers shared by the renderer modules (no DOM editing state):
- * headings + GitHub-style anchors, and table column widths stored in the separator row.
+ * headings + GitHub-style anchors, math preparation, and table column widths stored in the
+ * separator row. Also used by the Quick Look extension (no DOM there, only at call time).
  *
  * Column widths: Markdown has no widths, but the separator row's dash counts may differ
  * (| --- | ---------- |). Pandoc reads them as relative widths; GitHub ignores them, so the
@@ -94,6 +95,48 @@
     root.querySelectorAll('h1, h2, h3, h4, h5, h6').forEach((h) => {
       if (!h.id) h.id = nextSlug(h.textContent);
     });
+  }
+
+  // ---------- math ----------
+  // Math is protected from the Markdown parser (which would eat backslashes and treat
+  // underscores as emphasis) by rewriting it before rendering:
+  //   $$ … $$ blocks  ->  ```math fences
+  //   inline $…$      ->  `$…$` code spans (Pandoc rule: no space inside, no digit after)
+  const INLINE_DOLLAR = /(^|[^\\$\w])\$(?=\S)([^$\n]*?\S)\$(?![\d$])/g;
+
+  function prepareMarkdown(markdown) {
+    const lines = markdown.split('\n');
+    const start = bodyStart(lines);
+    const out = lines.slice(0, start);
+    let fence = null;
+    for (let i = start; i < lines.length; i++) {
+      const line = lines[i];
+      const fenceMatch = line.match(/^\s{0,3}(`{3,}|~{3,})/);
+      if (fenceMatch) {
+        if (!fence) fence = fenceMatch[1];
+        else if (fenceMatch[1][0] === fence[0] && fenceMatch[1].length >= fence.length) fence = null;
+        out.push(line);
+        continue;
+      }
+      if (fence) { out.push(line); continue; }
+      const t = line.trim();
+      const oneLine = t.match(/^\$\$(.+)\$\$$/);
+      if (oneLine) { out.push('```math', oneLine[1].trim(), '```'); continue; }
+      if (t.startsWith('$$')) {
+        const end = lines.findIndex((l, j) => j > i && l.trim().endsWith('$$'));
+        if (end > 0) {
+          const body = [t.slice(2), ...lines.slice(i + 1, end), lines[end].trim().slice(0, -2)]
+            .filter((l) => l.trim());
+          out.push('```math', ...body, '```');
+          i = end;
+          continue;
+        }
+      }
+      // Inline math, leaving existing code spans alone.
+      out.push(line.split(/(`+[^`]*`+)/).map((part, k) => (k % 2 ? part
+        : part.replace(INLINE_DOLLAR, (_m, pre, tex) => `${pre}\`$${tex}$\``))).join(''));
+    }
+    return out.join('\n');
   }
 
   // ---------- tables ----------
@@ -270,6 +313,8 @@
 
   window.mdUtil = {
     slug,
+    slugger,
+    prepareMarkdown,
     stripInline,
     parseHeadings,
     addHeadingIds,

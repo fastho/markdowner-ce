@@ -65,50 +65,8 @@
   }
 
   // ---------- Math (KaTeX) ----------
-  // Math is protected from the Markdown parser (which would eat backslashes and treat
-  // underscores as emphasis) by rewriting it before rendering:
-  //   $$ … $$ blocks  ->  ```math fences
-  //   inline $…$      ->  `$…$` code spans (Pandoc rule: no space inside, no digit after)
-  const INLINE_DOLLAR = /(^|[^\\$\w])\$(?=\S)([^$\n]*?\S)\$(?![\d$])/g;
-
-  function prepareMarkdown(markdown) {
-    const lines = markdown.split('\n');
-    const out = [];
-    let i = 0;
-    if (lines[0] === '---') {
-      const end = lines.indexOf('---', 1);
-      if (end > 0) { out.push(...lines.slice(0, end + 1)); i = end + 1; }
-    }
-    let fence = null;
-    for (; i < lines.length; i++) {
-      const line = lines[i];
-      const fenceMatch = line.match(/^\s{0,3}(`{3,}|~{3,})/);
-      if (fenceMatch) {
-        if (!fence) fence = fenceMatch[1];
-        else if (fenceMatch[1][0] === fence[0] && fenceMatch[1].length >= fence.length) fence = null;
-        out.push(line);
-        continue;
-      }
-      if (fence) { out.push(line); continue; }
-      const t = line.trim();
-      const oneLine = t.match(/^\$\$(.+)\$\$$/);
-      if (oneLine) { out.push('```math', oneLine[1].trim(), '```'); continue; }
-      if (t.startsWith('$$')) {
-        const end = lines.findIndex((l, j) => j > i && l.trim().endsWith('$$'));
-        if (end > 0) {
-          const body = [t.slice(2), ...lines.slice(i + 1, end), lines[end].trim().slice(0, -2)]
-            .filter((l) => l.trim());
-          out.push('```math', ...body, '```');
-          i = end;
-          continue;
-        }
-      }
-      // Inline math, leaving existing code spans alone.
-      out.push(line.split(/(`+[^`]*`+)/).map((part, k) => (k % 2 ? part
-        : part.replace(INLINE_DOLLAR, (_m, pre, tex) => `${pre}\`$${tex}$\``))).join(''));
-    }
-    return out.join('\n');
-  }
+  // $$…$$ and $…$ are rewritten by mdUtil.prepareMarkdown before rendering (see there).
+  const prepareMarkdown = (markdown) => window.mdUtil.prepareMarkdown(markdown);
 
   async function renderMath(root) {
     const blocks = codeBlocks(root, ['math', 'latex', 'katex']);
