@@ -358,7 +358,10 @@
   function updateCount() {
     const text = getMarkdown();
     const words = (text.match(/[\p{L}\p{N}][\p{L}\p{N}'’_-]*/gu) || []).length;
-    $('status-count').textContent = `${words.toLocaleString('de-DE')} Wörter · ${text.length.toLocaleString('de-DE')} Zeichen`;
+    // About 200 words per minute, a common value for reading German text on screen.
+    const minutes = Math.round(words / 200);
+    const reading = words === 0 ? '' : ` · ${minutes < 1 ? 'unter 1' : minutes.toLocaleString('de-DE')} Min. Lesezeit`;
+    $('status-count').textContent = `${words.toLocaleString('de-DE')} Wörter · ${text.length.toLocaleString('de-DE')} Zeichen${reading}`;
   }
 
   // ---------- crash recovery: keep a draft of unsaved work ----------
