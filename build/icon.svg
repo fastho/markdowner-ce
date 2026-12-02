@@ -1,0 +1,60 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <!-- Markdowner app icon: source card (dark) behind rendered card (light). -->
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#fb923c"/>
+      <stop offset="0.55" stop-color="#ea580c"/>
+      <stop offset="1" stop-color="#9a3412"/>
+    </linearGradient>
+    <linearGradient id="gloss" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffffff" stop-opacity="0.22"/>
+      <stop offset="0.45" stop-color="#ffffff" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="dark" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#2c2832"/>
+      <stop offset="1" stop-color="#1a181e"/>
+    </linearGradient>
+    <linearGradient id="paper" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffffff"/>
+      <stop offset="1" stop-color="#f6efe5"/>
+    </linearGradient>
+    <filter id="sh" x="-25%" y="-25%" width="150%" height="150%">
+      <feDropShadow dx="0" dy="18" stdDeviation="22" flood-color="#431407" flood-opacity="0.42"/>
+    </filter>
+  </defs>
+
+  <rect x="100" y="100" width="824" height="824" rx="185" fill="url(#bg)"/>
+  <rect x="100" y="100" width="824" height="824" rx="185" fill="url(#gloss)"/>
+
+  <!-- source card -->
+  <g transform="rotate(-9 512 512)" filter="url(#sh)">
+    <rect x="226" y="244" width="430" height="532" rx="34" fill="url(#dark)"/>
+    <g fill="none" stroke="#fb923c" stroke-width="26" stroke-linecap="round">
+      <path d="M298 326 l-13 84 M340 326 l-13 84 M272 354 h84 M266 384 h84"/>
+    </g>
+    <g stroke-linecap="round" stroke-width="20">
+      <path d="M386 369 h120" stroke="#6b6474"/>
+      <path d="M272 480 h28" stroke="#fb923c"/>
+      <path d="M322 480 h240" stroke="#55505c"/>
+      <path d="M272 532 h28" stroke="#fb923c"/>
+      <path d="M322 532 h190" stroke="#55505c"/>
+      <path d="M272 610 h300" stroke="#55505c"/>
+      <path d="M272 660 h220" stroke="#55505c"/>
+    </g>
+  </g>
+
+  <!-- rendered card -->
+  <g transform="rotate(7 512 512)" filter="url(#sh)">
+    <rect x="384" y="292" width="430" height="532" rx="34" fill="url(#paper)"/>
+    <path d="M446 382 h214" stroke="#211e26" stroke-width="46" stroke-linecap="round"/>
+    <g stroke-linecap="round">
+      <circle cx="458" cy="492" r="11" fill="#ea580c"/>
+      <path d="M494 492 h250" stroke="#d3c6b4" stroke-width="22"/>
+      <circle cx="458" cy="546" r="11" fill="#ea580c"/>
+      <path d="M494 546 h200" stroke="#d3c6b4" stroke-width="22"/>
+      <path d="M446 630 h298" stroke="#d3c6b4" stroke-width="22"/>
+      <path d="M446 684 h298" stroke="#d3c6b4" stroke-width="22"/>
+      <path d="M446 738 h170" stroke="#d3c6b4" stroke-width="22"/>
+    </g>
+  </g>
+</svg>

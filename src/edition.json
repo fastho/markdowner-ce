@@ -1,0 +1,12 @@
+{
+  "id": "community",
+  "name": "Markdowner Community Edition",
+  "shortName": "Community Edition",
+  "license": "GPL-3.0-or-later",
+  "copyright": "© 2026 fastho",
+  "homepage": "https://github.com/fastho/markdowner-ce",
+  "updates": {
+    "repo": "fastho/markdowner-ce",
+    "publicKey": "-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAW3cs2ggowGTl9z+vQ7TiyRDf0kJ3WIfpu77ucja8yQM=\n-----END PUBLIC KEY-----\n"
+  }
+}

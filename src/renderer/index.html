@@ -1,0 +1,200 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8" />
+  <meta http-equiv="Content-Security-Policy"
+        content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src * data: blob: file:; media-src * data: blob: file:; font-src 'self' data:; connect-src 'none'" />
+  <title>Markdowner</title>
+  <link rel="stylesheet" href="vendor/toastui-editor.css" />
+  <link rel="stylesheet" href="vendor/toastui-editor-dark.css" />
+  <link rel="stylesheet" href="vendor/code-syntax-highlight.css" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body class="mode-raw">
+  <header class="titlebar">
+    <div class="titlebar-left">
+      <button class="icon-btn" id="btn-sidebar" title="Seitenleiste (⌃⌘S)" aria-pressed="false">
+        <svg viewBox="0 0 20 20" aria-hidden="true"><rect x="2.5" y="3.5" width="15" height="13" rx="2"/><path d="M7.5 3.5v13"/></svg>
+      </button>
+      <button class="icon-btn" id="btn-open" title="Öffnen (⌘O)">
+        <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M2.5 5.5a1.5 1.5 0 0 1 1.5-1.5h3.6l1.6 1.8h6.8a1.5 1.5 0 0 1 1.5 1.5v7.2a1.5 1.5 0 0 1-1.5 1.5H4a1.5 1.5 0 0 1-1.5-1.5z"/></svg>
+      </button>
+      <button class="icon-btn" id="btn-save" title="Speichern (⌘S)">
+        <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 3.5h9.5l3 3V16a.5.5 0 0 1-.5.5H4a.5.5 0 0 1-.5-.5V4a.5.5 0 0 1 .5-.5z"/><path d="M6.5 3.5v4h6v-4M6.5 16.5v-5h7v5"/></svg>
+      </button>
+      <button class="icon-btn" id="btn-settings" title="Einstellungen (⌘,)">
+        <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3.5 6h8M15 6h1.5M3.5 14h1.5M8.5 14h8"/><circle cx="13" cy="6" r="1.8"/><circle cx="6.8" cy="14" r="1.8"/></svg>
+      </button>
+    </div>
+
+    <div class="titlebar-center">
+      <span class="dirty-dot" id="dirty-dot" aria-hidden="true"></span>
+      <span class="doc-name" id="doc-name">Unbenannt</span>
+    </div>
+
+    <nav class="mode-switch" role="tablist" aria-label="Ansichtsmodus">
+      <button role="tab" data-mode="raw" title="Markdown-Quelltext bearbeiten (⌘1)">Raw</button>
+      <button role="tab" data-mode="split" title="Quelltext und gerenderte Ansicht nebeneinander, beide bearbeitbar (⌘2)">Split</button>
+      <button role="tab" data-mode="wysiwyg" title="Direkt in der gerenderten Ansicht bearbeiten (⌘3)">Gerendert</button>
+      <button role="tab" data-mode="view" title="Nur lesen (⌘4)">Lesen</button>
+    </nav>
+  </header>
+
+  <div class="banner" id="banner" role="status" hidden>
+    <span class="banner-text"></span>
+    <span class="banner-actions"></span>
+  </div>
+
+  <div class="body-row">
+    <aside class="sidebar" id="sidebar" hidden aria-label="Seitenleiste">
+      <div class="sidebar-tabs" role="tablist">
+        <button role="tab" data-panel="outline" aria-selected="true">Gliederung</button>
+        <button role="tab" data-panel="files" aria-selected="false">Dateien</button>
+      </div>
+      <div class="sidebar-panel" id="panel-outline">
+        <nav class="outline-list" id="outline-list" aria-label="Gliederung"></nav>
+      </div>
+      <div class="sidebar-panel" id="panel-files" hidden>
+        <div class="files-head">
+          <span class="files-root" id="files-root-name"></span>
+          <button class="icon-btn small" id="files-refresh" title="Aktualisieren">
+            <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M15.5 9.5a5.5 5.5 0 1 1-1.6-3.9M15.5 3.5v3h-3"/></svg>
+          </button>
+          <button class="icon-btn small" id="files-choose" title="Anderen Ordner wählen …">
+            <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M2.5 5.5a1.5 1.5 0 0 1 1.5-1.5h3.6l1.6 1.8h6.8a1.5 1.5 0 0 1 1.5 1.5v7.2a1.5 1.5 0 0 1-1.5 1.5H4a1.5 1.5 0 0 1-1.5-1.5z"/></svg>
+          </button>
+        </div>
+        <div class="files-tree" id="files-tree"></div>
+      </div>
+    </aside>
+
+    <main class="workspace">
+      <div id="editor" class="pane"></div>
+      <div id="editor-rich" class="pane" hidden></div>
+      <div id="viewer" class="pane viewer-pane" tabindex="-1" hidden></div>
+
+      <div class="searchbar" id="searchbar" hidden role="search">
+        <div class="search-row">
+          <button class="icon-btn small" id="find-toggle-replace" title="Ersetzen ein/aus" aria-expanded="false">
+            <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M7 5l5 5-5 5"/></svg>
+          </button>
+          <div class="search-field">
+            <input id="find-input" type="text" placeholder="Suchen" spellcheck="false" aria-label="Suchen" />
+            <button class="opt" id="find-case" title="Groß-/Kleinschreibung beachten" aria-pressed="false">Aa</button>
+            <button class="opt" id="find-word" title="Nur ganze Wörter" aria-pressed="false"><u>ab</u></button>
+            <button class="opt" id="find-regex" title="Regulärer Ausdruck" aria-pressed="false">.*</button>
+          </div>
+          <span class="find-count" id="find-count" aria-live="polite"></span>
+          <button class="icon-btn small" id="find-prev" title="Vorheriger Treffer (⇧⌘G)">
+            <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 12.5l5-5 5 5"/></svg>
+          </button>
+          <button class="icon-btn small" id="find-next" title="Nächster Treffer (⌘G)">
+            <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 7.5l5 5 5-5"/></svg>
+          </button>
+          <button class="icon-btn small" id="find-close" title="Schließen (Esc)">
+            <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5.5 5.5l9 9M14.5 5.5l-9 9"/></svg>
+          </button>
+        </div>
+        <div class="search-row replace-row">
+          <span class="spacer-btn"></span>
+          <div class="search-field">
+            <input id="replace-input" type="text" placeholder="Ersetzen durch" spellcheck="false" aria-label="Ersetzen durch" />
+          </div>
+          <button class="text-btn" id="replace-one" title="Ersetzen (↩)">Ersetzen</button>
+          <button class="text-btn" id="replace-all" title="Alle ersetzen (⌘↩)">Alle</button>
+        </div>
+        <p class="search-note">Im Lesemodus kann nur gesucht werden.</p>
+      </div>
+
+      <div class="drop-overlay" id="drop-overlay" hidden>
+        <div>Markdown-Datei hier ablegen</div>
+      </div>
+    </main>
+  </div>
+
+  <footer class="statusbar">
+    <span id="status-path" class="status-path">Nicht gespeichert</span>
+    <span class="spacer"></span>
+    <span id="status-mode"></span>
+    <span id="status-count"></span>
+  </footer>
+
+  <dialog id="settings" class="settings" aria-labelledby="settings-title">
+    <form method="dialog">
+      <header class="settings-head">
+        <h2 id="settings-title">Einstellungen</h2>
+      </header>
+
+      <section class="settings-section">
+        <h3>Schriftart</h3>
+        <label class="settings-row">
+          <span>Gerendert &amp; Lesen</span>
+          <select data-setting="contentFont"></select>
+        </label>
+        <label class="settings-row">
+          <span>Raw-Editor</span>
+          <select data-setting="editorFont"></select>
+        </label>
+        <label class="settings-row">
+          <span>Code</span>
+          <select data-setting="codeFont"></select>
+        </label>
+        <p class="settings-hint" id="fonts-hint"></p>
+      </section>
+
+      <section class="settings-section">
+        <h3>Schriftgröße</h3>
+        <label class="settings-row">
+          <span>Gerendert &amp; Lesen</span>
+          <span class="range">
+            <input type="range" min="12" max="24" step="1" data-setting="contentSize" />
+            <output data-for="contentSize"></output>
+          </span>
+        </label>
+        <label class="settings-row">
+          <span>Raw-Editor</span>
+          <span class="range">
+            <input type="range" min="11" max="22" step="1" data-setting="editorSize" />
+            <output data-for="editorSize"></output>
+          </span>
+        </label>
+      </section>
+
+      <section class="settings-section" id="settings-updates" hidden>
+        <h3>Updates</h3>
+        <label class="settings-check">
+          <input type="checkbox" id="updates-auto" />
+          <span>Automatisch nach neuen Versionen suchen</span>
+        </label>
+        <p class="settings-hint">Prüft beim Start und alle sechs Stunden. Jederzeit von Hand: Markdowner → Nach Updates suchen …</p>
+      </section>
+
+      <p class="settings-edition" id="edition-line"></p>
+
+      <section class="settings-preview" aria-label="Vorschau">
+        <div class="toastui-editor-contents">
+          <h2>Überschrift</h2>
+          <p>Fließtext mit <strong>fett</strong>, <em>kursiv</em> und <code>inline code</code>.</p>
+        </div>
+        <pre class="preview-raw">## Überschrift
+Fließtext mit **fett** und `code`.</pre>
+      </section>
+
+      <footer class="settings-foot">
+        <button type="button" class="btn-secondary" id="settings-reset">Zurücksetzen</button>
+        <button type="submit" class="btn-primary" value="close">Fertig</button>
+      </footer>
+    </form>
+  </dialog>
+
+  <script src="vendor/toastui-editor.js"></script>
+  <script src="settings.js"></script>
+  <script src="extras.js"></script>
+  <script src="markdown-utils.js"></script>
+  <script src="editing.js"></script>
+  <script src="renderer.js"></script>
+  <script src="search.js"></script>
+  <script src="sidebar.js"></script>
+  <script src="tables.js"></script>
+</body>
+</html>

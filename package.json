@@ -1,0 +1,95 @@
+{
+  "name": "markdowner",
+  "productName": "Markdowner",
+  "version": "0.4.0",
+  "description": "Markdown-Editor/Viewer mit Raw- und WYSIWYG-Bearbeitung",
+  "private": true,
+  "author": "fastho",
+  "license": "GPL-3.0-or-later",
+  "main": "src/main.js",
+  "engines": {
+    "node": ">=22.12"
+  },
+  "scripts": {
+    "build:vendor": "node scripts/build-vendor.js && node scripts/build-notices.js",
+    "build:icon": "electron scripts/build-icon.js",
+    "build:dmg-background": "electron scripts/build-dmg-background.js",
+    "prestart": "npm run build:vendor",
+    "start": "electron .",
+    "predist": "node scripts/check-release.js",
+    "dist": "npm run build:vendor && electron-builder --mac dmg zip",
+    "dist:dir": "npm run build:vendor && electron-builder --mac dir",
+    "release:patch": "npm version patch -m \"Version %s\" && npm run dist",
+    "release:minor": "npm version minor -m \"Version %s\" && npm run dist",
+    "release:major": "npm version major -m \"Version %s\" && npm run dist"
+  },
+  "devDependencies": {
+    "@toast-ui/editor": "^3.2.3",
+    "@toast-ui/editor-plugin-code-syntax-highlight": "^3.1.0",
+    "dompurify": "3.4.18",
+    "electron": "45.3.4",
+    "electron-builder": "^26.18.0",
+    "esbuild": "^0.28.2",
+    "katex": "^0.16.47",
+    "mermaid": "^11.17.2"
+  },
+  "build": {
+    "appId": "app.markdowner.editor",
+    "productName": "Markdowner",
+    "copyright": "© 2026 fastho",
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "files": [
+      "src/**/*",
+      "package.json"
+    ],
+    "fileAssociations": [
+      {
+        "ext": [
+          "md",
+          "markdown",
+          "mdown",
+          "mkd"
+        ],
+        "name": "Markdown-Dokument",
+        "role": "Editor",
+        "rank": "Default"
+      }
+    ],
+    "mac": {
+      "category": "public.app-category.productivity",
+      "icon": "build/icon.icns",
+      "identity": "-",
+      "hardenedRuntime": false,
+      "darkModeSupport": true,
+      "target": [
+        "dmg",
+        "zip"
+      ]
+    },
+    "dmg": {
+      "title": "Markdowner",
+      "background": "build/background.tiff",
+      "iconSize": 112,
+      "window": {
+        "width": 660,
+        "height": 420
+      },
+      "contents": [
+        {
+          "x": 180,
+          "y": 180,
+          "type": "file"
+        },
+        {
+          "x": 480,
+          "y": 180,
+          "type": "link",
+          "path": "/Applications"
+        }
+      ]
+    }
+  }
+}

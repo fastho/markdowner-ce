@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <!-- Simplified Markdowner icon for 16–32 px: bigger shapes, fewer details. -->
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#fb923c"/>
+      <stop offset="1" stop-color="#b13d0e"/>
+    </linearGradient>
+  </defs>
+  <rect x="100" y="100" width="824" height="824" rx="185" fill="url(#bg)"/>
+  <g transform="rotate(-8 512 512)">
+    <rect x="190" y="230" width="430" height="560" rx="48" fill="#1f1c24"/>
+    <g fill="none" stroke="#fb923c" stroke-width="44" stroke-linecap="round">
+      <path d="M300 330 l-18 120 M372 330 l-18 120 M262 372 h132 M254 420 h132"/>
+    </g>
+  </g>
+  <g transform="rotate(6 512 512)">
+    <rect x="410" y="270" width="430" height="560" rx="48" fill="#fffaf3"/>
+    <path d="M486 384 h220" stroke="#211e26" stroke-width="70" stroke-linecap="round"/>
+    <path d="M486 530 h270 M486 640 h270" stroke="#cdbfac" stroke-width="44" stroke-linecap="round"/>
+  </g>
+</svg>

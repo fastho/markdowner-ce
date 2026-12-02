@@ -1,0 +1,181 @@
+/*
+ * Sidebar with two panels: outline (headings of the document) and files
+ * (Markdown files in the document's folder or a chosen folder).
+ */
+(() => {
+  const app = window.app;
+  const api = window.api;
+  const $ = (id) => document.getElementById(id);
+
+  const sidebar = $('sidebar');
+  const outlineList = $('outline-list');
+  const filesTree = $('files-tree');
+  const filesRootName = $('files-root-name');
+
+  const store = {
+    get(key, fallback) { try { return localStorage.getItem(`markdowner.${key}`) ?? fallback; } catch { return fallback; } },
+    set(key, value) { try { localStorage.setItem(`markdowner.${key}`, value); } catch { /* ignore */ } },
+  };
+
+  let visible = store.get('sidebar', 'off') === 'on';
+  let panel = store.get('sidebarPanel', 'outline');
+  let chosenRoot = null; // folder picked by the user; otherwise follow the document
+  const expanded = new Set();
+
+  const dirname = (p) => p.slice(0, Math.max(p.lastIndexOf('/'), p.lastIndexOf('\\')));
+  const basename = (p) => p.split(/[\\/]/).pop();
+
+  // ---------- visibility & panels ----------
+  function applyVisibility() {
+    document.body.classList.toggle('sidebar-open', visible);
+    sidebar.hidden = !visible;
+    $('btn-sidebar').setAttribute('aria-pressed', String(visible));
+  }
+
+  function showPanel(name) {
+    panel = name;
+    store.set('sidebarPanel', name);
+    sidebar.querySelectorAll('.sidebar-tabs button').forEach((b) => {
+      b.setAttribute('aria-selected', String(b.dataset.panel === name));
+    });
+    $('panel-outline').hidden = name !== 'outline';
+    $('panel-files').hidden = name !== 'files';
+    if (name === 'outline') renderOutline();
+    else renderFiles();
+  }
+
+  function setVisible(v) {
+    visible = v;
+    store.set('sidebar', v ? 'on' : 'off');
+    applyVisibility();
+    if (v) showPanel(panel);
+  }
+
+  // ---------- outline ----------
+  function renderOutline() {
+    if (!visible || panel !== 'outline') return;
+    const headings = window.mdUtil.parseHeadings(app.getMarkdown());
+    outlineList.innerHTML = '';
+    if (!headings.length) {
+      outlineList.innerHTML = '<p class="sidebar-empty">Keine Überschriften im Dokument.</p>';
+      return;
+    }
+    const minLevel = Math.min(...headings.map((h) => h.level));
+    headings.forEach((h, index) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'outline-item';
+      b.style.setProperty('--depth', h.level - minLevel);
+      b.dataset.level = h.level;
+      b.textContent = h.text;
+      b.title = b.textContent;
+      b.addEventListener('click', () => app.revealHeading(index, h.line));
+      outlineList.append(b);
+    });
+  }
+
+  // ---------- files ----------
+  function currentRoot() {
+    if (chosenRoot) return chosenRoot;
+    const p = app.getPath();
+    return p ? dirname(p) : null;
+  }
+
+  async function renderDir(dir, container, depth) {
+    let entries;
+    try {
+      entries = await api.listDir(dir);
+    } catch (err) {
+      container.innerHTML = `<p class="sidebar-empty">Ordner nicht lesbar.</p>`;
+      return;
+    }
+    container.innerHTML = '';
+    if (!entries.length && depth === 0) {
+      container.innerHTML = '<p class="sidebar-empty">Keine Markdown-Dateien in diesem Ordner.</p>';
+      return;
+    }
+    const currentPath = app.getPath();
+    for (const entry of entries) {
+      const row = document.createElement('button');
+      row.type = 'button';
+      row.className = `file-item ${entry.isDir ? 'is-dir' : 'is-file'}`;
+      row.style.setProperty('--depth', depth);
+      row.title = entry.path;
+      const icon = document.createElement('span');
+      icon.className = 'file-icon';
+      icon.setAttribute('aria-hidden', 'true');
+      const label = document.createElement('span');
+      label.className = 'file-label';
+      label.textContent = entry.name;
+      row.append(icon, label);
+      container.append(row);
+
+      if (entry.isDir) {
+        const children = document.createElement('div');
+        children.className = 'file-children';
+        container.append(children);
+        const isOpen = expanded.has(entry.path);
+        row.setAttribute('aria-expanded', String(isOpen));
+        if (isOpen) renderDir(entry.path, children, depth + 1);
+        else children.hidden = true;
+        row.addEventListener('click', () => {
+          const open = !expanded.has(entry.path);
+          if (open) expanded.add(entry.path); else expanded.delete(entry.path);
+          row.setAttribute('aria-expanded', String(open));
+          children.hidden = !open;
+          if (open) renderDir(entry.path, children, depth + 1);
+        });
+      } else {
+        if (entry.path === currentPath) row.classList.add('active');
+        row.addEventListener('click', () => app.openPath(entry.path, { replace: true }));
+      }
+    }
+  }
+
+  function renderFiles() {
+    if (!visible || panel !== 'files') return;
+    const root = currentRoot();
+    filesRootName.textContent = root ? basename(root) || root : 'Kein Ordner';
+    filesRootName.title = root || '';
+    if (!root) {
+      filesTree.innerHTML = '<p class="sidebar-empty">Speichere das Dokument oder wähle einen Ordner, um Dateien zu sehen.</p>';
+      return;
+    }
+    renderDir(root, filesTree, 0);
+  }
+
+  // ---------- wiring ----------
+  sidebar.querySelectorAll('.sidebar-tabs button').forEach((b) => {
+    b.addEventListener('click', () => showPanel(b.dataset.panel));
+  });
+  $('btn-sidebar').addEventListener('click', () => setVisible(!visible));
+  $('files-choose').addEventListener('click', async () => {
+    const dir = await api.chooseFolder();
+    if (!dir) return;
+    chosenRoot = dir;
+    expanded.clear();
+    renderFiles();
+  });
+  $('files-refresh').addEventListener('click', renderFiles);
+
+  let outlineTimer = null;
+  app.on('change', () => {
+    clearTimeout(outlineTimer);
+    outlineTimer = setTimeout(renderOutline, 200);
+  });
+  app.on('load', ({ pathChanged }) => {
+    renderOutline();
+    if (pathChanged) renderFiles();
+  });
+  app.on('command', (cmd, arg) => {
+    if (cmd === 'toggle-sidebar') setVisible(!visible);
+    else if (cmd === 'sidebar') {
+      if (visible && panel === arg) setVisible(false);
+      else { panel = arg; setVisible(true); }
+    }
+  });
+  window.addEventListener('focus', () => { if (visible && panel === 'files') renderFiles(); });
+
+  applyVisibility();
+  if (visible) showPanel(panel);
+})();

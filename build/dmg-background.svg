@@ -1,0 +1,60 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 660 420">
+  <!--
+    DMG installer background ("Nacht"). Icons sit centered at (180,180) and (480,180), 112 px.
+    Everything important stays above y≈330: with Finder's path and status bar shown, only
+    about 335 px of the 420 px are visible.
+    Finder draws the item names itself: black in light mode, white in dark mode. The plates
+    under the names use a mid grey (#79747d, relative luminance ≈ 0.18) so both reach ≈ 4.5:1.
+    Plate position measured in Finder: name centered ≈ 74.5 px below the icon center.
+  -->
+  <defs>
+    <radialGradient id="bg" cx="0.5" cy="0.4" r="0.75">
+      <stop offset="0" stop-color="#2c2731"/>
+      <stop offset="1" stop-color="#110f13"/>
+    </radialGradient>
+    <pattern id="dots" width="22" height="22" patternUnits="userSpaceOnUse">
+      <circle cx="11" cy="11" r="1.1" fill="#ffffff" fill-opacity="0.07"/>
+    </pattern>
+    <radialGradient id="glow" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#f97316" stop-opacity="0.32"/>
+      <stop offset="1" stop-color="#f97316" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="arc" gradientUnits="userSpaceOnUse" x1="262" y1="0" x2="398" y2="0">
+      <stop offset="0" stop-color="#fdba74"/>
+      <stop offset="1" stop-color="#f97316"/>
+    </linearGradient>
+    <!-- Arrowhead tip sits exactly on the path end and follows its direction. -->
+    <marker id="head" viewBox="0 0 12 12" refX="10.5" refY="6" markerWidth="12" markerHeight="12"
+            orient="auto" markerUnits="userSpaceOnUse">
+      <path d="M2 1.5 L10.5 6 L2 10.5" fill="none" stroke="#f97316" stroke-width="2.6"
+            stroke-linecap="round" stroke-linejoin="round"/>
+    </marker>
+    <filter id="neon" x="-30%" y="-80%" width="160%" height="260%">
+      <feGaussianBlur stdDeviation="4" result="b"/>
+      <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+  </defs>
+
+  <rect width="660" height="420" fill="url(#bg)"/>
+  <rect width="660" height="420" fill="url(#dots)"/>
+  <circle cx="180" cy="180" r="130" fill="url(#glow)"/>
+  <circle cx="480" cy="180" r="110" fill="url(#glow)" opacity="0.6"/>
+
+  <text x="330" y="54" text-anchor="middle" fill="#fdba74"
+        font-family="-apple-system, BlinkMacSystemFont, sans-serif" font-size="11" font-weight="700"
+        letter-spacing="3.2">MARKDOWN · SCHREIBEN · LESEN</text>
+
+  <g filter="url(#neon)">
+    <path d="M262 172 C 304 118, 356 118, 398 172" fill="none" stroke="url(#arc)" stroke-width="3.2"
+          stroke-linecap="round" marker-end="url(#head)"/>
+  </g>
+
+  <!-- plates under the Finder item names -->
+  <g fill="#79747d" stroke="#ffffff" stroke-opacity="0.10">
+    <rect x="118" y="241" width="124" height="27" rx="13.5"/>
+    <rect x="418" y="241" width="124" height="27" rx="13.5"/>
+  </g>
+
+  <text x="330" y="316" text-anchor="middle" fill="#efe9e2"
+        font-family="-apple-system, BlinkMacSystemFont, sans-serif" font-size="14" font-weight="500">Markdowner in den Programme-Ordner ziehen</text>
+</svg>
