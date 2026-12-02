@@ -19,6 +19,30 @@ const FIRST_CHECK_DELAY = 20 * 1000;
 const MAX_MANIFEST_BYTES = 64 * 1024;
 const MAX_DMG_BYTES = 600 * 1024 * 1024;
 
+/**
+ * Release notes are Markdown (GitHub renders them), but the native macOS dialog shows plain
+ * text only. Turn the common syntax into readable text.
+ */
+function markdownToPlainText(md) {
+  return String(md || '')
+    .replace(/\r\n/g, '\n')
+    .replace(/```[^\n]*\n([\s\S]*?)```/g, '$1')            // code blocks: keep the code
+    .replace(/^ {0,3}#{1,6}[ \t]+(.*?)[ \t]*#*[ \t]*$/gm, '$1') // headings
+    .replace(/^ {0,3}(?:[-*_][ \t]*){3,}$/gm, '')             // horizontal rules
+    .replace(/!\[([^\]]*)\]\([^)]*\)/g, '$1')                 // images: alt text
+    .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')                  // links: link text
+    .replace(/(\*\*|__)(.+?)\1/g, '$2')                       // bold
+    .replace(/(^|[^\w*])\*(?!\s)([^*\n]+?)\*(?!\w)/g, '$1$2') // italic *x*
+    .replace(/(^|\W)_(?!\s)([^_\n]+?)_(?!\w)/g, '$1$2')       // italic _x_
+    .replace(/~~(.+?)~~/g, '$1')                              // strikethrough
+    .replace(/`([^`\n]+)`/g, '$1')                            // inline code
+    .replace(/^([ \t]*)[-*+][ \t]+\[[ xX]\][ \t]+/gm, '$1• ') // task list items
+    .replace(/^([ \t]*)[-*+][ \t]+/gm, '$1• ')                // bullet lists
+    .replace(/^ {0,3}>[ \t]?/gm, '')                          // quotes
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+}
+
 function parseVersion(v) {
   const m = /^v?(\d+)\.(\d+)\.(\d+)$/.exec(String(v || '').trim());
   return m ? m.slice(1).map(Number) : null;
@@ -117,7 +141,7 @@ function createUpdater({ edition, sendToWindows }) {
     if (!dmgAsset || !assetUrlOk(dmgAsset.browser_download_url)) throw new Error('Die Installationsdatei fehlt im Release.');
     available = {
       version,
-      notes: String(release.body || '').slice(0, 4000),
+      notes: markdownToPlainText(release.body).slice(0, 4000),
       pageUrl: pageUrlOk(release.html_url) ? release.html_url : null,
       manifest,
       dmgUrl: dmgAsset.browser_download_url,
@@ -264,4 +288,4 @@ function createUpdater({ edition, sendToWindows }) {
   };
 }
 
-module.exports = { createUpdater, isNewer };
+module.exports = { createUpdater, isNewer, markdownToPlainText };

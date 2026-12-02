@@ -22,7 +22,8 @@ function fail(message) {
 let dirty;
 let tagsHere;
 try {
-  dirty = git('status', '--porcelain');
+  // Draft release notes (community/notes/) are written after tagging; they don't block a build.
+  dirty = git('status', '--porcelain', '--', '.', ':!community/notes');
   tagsHere = git('tag', '--points-at', 'HEAD').split('\n').filter(Boolean);
 } catch (err) {
   fail(`Git ist nicht verfügbar (${err.message.split('\n')[0]}).`);
