@@ -34,6 +34,8 @@ Du schreibst reinen Markdown-Text. Die Formatierungsleiste über dem Text fügt 
 
 Links steht der Quelltext, rechts das gestaltete Dokument. Was du auf einer Seite änderst, erscheint nach einem kurzen Moment auf der anderen. Beim Scrollen läuft die andere Seite mit.
 
+Die Aufteilung lässt sich anpassen: Ziehe die Trennlinie zwischen den beiden Seiten nach links oder rechts. Ein Doppelklick auf die Linie teilt wieder halb und halb.
+
 ### Gerendert
 
 Du arbeitest direkt im gestalteten Text: Überschriften, Listen, Tabellen und Links siehst du so, wie sie später aussehen. Code-Blöcke bekommen oben rechts eine Sprachauswahl.
@@ -132,6 +134,8 @@ Die Seitenleiste (⌃⌘S oder das Symbol ganz links oben) hat zwei Bereiche:
 
 - **Gliederung** (⇧⌘O) listet alle Überschriften. Ein Klick springt zur Stelle.
 - **Dateien** (⇧⌘D) zeigt die Markdown-Dateien im Ordner des Dokuments, mit aufklappbaren Unterordnern. Über das Ordner-Symbol wählst du einen anderen Ordner. Ein Klick auf eine Datei öffnet sie im selben Fenster, wenn dort nichts ungespeichert ist – sonst in einem neuen.
+
+Die Breite der Seitenleiste änderst du, indem du ihren rechten Rand ziehst. Ein Doppelklick auf den Rand stellt die ursprüngliche Breite wieder her.
 
 ## Code, Diagramme und Formeln
 

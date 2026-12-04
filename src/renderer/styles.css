@@ -229,8 +229,8 @@ body {
 .mode-split .toastui-editor-md-tab-container { display: none !important; }
 
 /* Split: source on the left, editable rendered view on the right. */
-.mode-split #editor { right: 50%; }
-.mode-split #editor-rich { left: 50%; border-left: 1px solid var(--border); }
+.mode-split #editor { right: calc(100% - var(--split, 50%)); }
+.mode-split #editor-rich { left: var(--split, 50%); border-left: 1px solid var(--border); }
 .mode-split .toastui-editor-ww-container .toastui-editor-contents { padding: 28px 32px 40vh; }
 
 /* Markdown source editor. */
@@ -444,8 +444,9 @@ body {
 
 /* ---------- sidebar ---------- */
 .sidebar {
+  position: relative;
   flex: none;
-  width: 250px;
+  width: var(--sidebar-width, 250px);
   display: flex;
   flex-direction: column;
   background: var(--chrome);
@@ -752,3 +753,32 @@ body.col-resizing { user-select: none; }
 .settings-check input { accent-color: var(--accent); width: 15px; height: 15px; }
 .settings-edition { margin: 8px 22px 0; color: var(--muted); font-size: 11.5px; }
 .settings-section[hidden] { display: none; }
+
+/* ---------- draggable dividers (resizers.js) ---------- */
+.pane-resizer {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 9px;
+  z-index: 20;
+  cursor: col-resize;
+  touch-action: none;
+}
+.pane-resizer::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 3px;
+  width: 3px;
+  background: transparent;
+  transition: background .15s;
+}
+.pane-resizer:hover::after,
+.pane-resizer:focus-visible::after,
+body.pane-resizing .pane-resizer::after { background: var(--accent); }
+.pane-resizer:focus-visible { outline: none; }
+#sidebar-resizer { right: -5px; }
+#split-resizer { left: calc(var(--split, 50%) - 4px); display: none; }
+.mode-split #split-resizer { display: block; }
+body.pane-resizing, body.pane-resizing * { cursor: col-resize !important; user-select: none !important; }

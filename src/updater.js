@@ -262,8 +262,9 @@ function createUpdater({ edition, sendToWindows }) {
   async function start() {
     await loadSettings();
     if (!enabled()) return;
-    const due = Math.max(FIRST_CHECK_DELAY, settings.lastCheck + CHECK_INTERVAL - Date.now());
-    setTimeout(autoCheck, Math.min(due, CHECK_INTERVAL));
+    // Every start checks (shortly after, so it doesn't slow down opening), then every 6 h
+    // while the app runs. One request per start stays far below GitHub's rate limit.
+    setTimeout(autoCheck, FIRST_CHECK_DELAY);
     timer = setInterval(autoCheck, CHECK_INTERVAL);
   }
 
