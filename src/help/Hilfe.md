@@ -128,9 +128,11 @@ Die Suche arbeitet in dem Bereich, in dem du zuletzt geschrieben hast – im Spl
 
 Markdowner nutzt die Rechtschreibprüfung von macOS – mit den Sprachen und gelernten Wörtern aus **Systemeinstellungen → Tastatur → Textkorrektur**. Die Sprache erkennt macOS selbst.
 
-- Falsch geschriebene Wörter werden beim Tippen rot unterstrichen. Text, der beim Öffnen schon im Dokument stand, unterstreicht der Editor nicht; per Rechtsklick lässt sich aber jedes Wort prüfen.
-- **Rechtsklick** auf ein Wort zeigt Vorschläge – ein Klick ersetzt es. **Wort lernen** nimmt es ins Wörterbuch von macOS auf, es gilt dann auch in anderen Programmen.
-- Ein- und ausschalten: **Bearbeiten → Rechtschreibung prüfen** oder im Rechtsklick-Menü.
+- Unbekannte Wörter werden rot unterstrichen – im ganzen Dokument, auch in Text, der beim Öffnen schon da war. Das Wort, an dem du gerade tippst, bleibt frei, bis du weiterschreibst.
+- Abkürzungen wie „bzw.“, „usw.“ oder „evtl.“ gelten mit Punkt als richtig. Code, Formeln und Webadressen werden übersprungen.
+- **⌘;** (auf deutscher Tastatur ⇧⌘,) oder **Bearbeiten → Rechtschreibung → Nächster Fehler** wählt den nächsten Fehler hinter der Schreibmarke aus. Die Statusleiste zeigt, wie viele Fehler es gibt; ein Klick darauf springt ebenfalls weiter.
+- **Rechtsklick** auf ein Wort zeigt Vorschläge – ein Klick ersetzt es. **Wort lernen** nimmt es ins Wörterbuch von macOS auf, es gilt dann auch in anderen Programmen. **Ignorieren** übergeht es, solange das Dokument offen ist.
+- **Bearbeiten → Rechtschreibung → Beim Schreiben prüfen** (auch im Rechtsklick-Menü) schaltet die laufende Prüfung aus. Dann prüft ⌘; das Dokument auf Wunsch; das × in der Statusleiste blendet die Markierungen wieder aus.
 
 
 Bilder fügst du per Einsetzen (⌘V), durch Hineinziehen oder über das Bild-Symbol der Formatierungsleiste ein. Markdowner speichert sie als eigene Datei im Ordner `images` neben deinem Dokument und verlinkt sie dort, zum Beispiel `![Bild](images/bild-20261201-101500.png)`.
@@ -141,7 +143,7 @@ Damit das klappt, muss das Dokument bereits gespeichert sein – Markdowner frag
 
 Die Seitenleiste (⌃⌘S oder das Symbol ganz links oben) hat zwei Bereiche:
 
-- **Gliederung** (⇧⌘O) listet alle Überschriften. Ein Klick springt zur Stelle.
+- **Gliederung** (⇧⌘O) listet alle Überschriften. Ein Klick springt zur Stelle. Farbig hervorgehoben ist der Abschnitt, in dem die Schreibmarke steht – im Split-Modus die des Quelltexts links, im Lesemodus der Abschnitt oben im Fenster. Nach einem Klick bleibt die angeklickte Überschrift markiert, bis du scrollst oder die Schreibmarke bewegst.
 - **Dateien** (⇧⌘D) zeigt die Markdown-Dateien im Ordner des Dokuments, mit aufklappbaren Unterordnern. Über das Ordner-Symbol wählst du einen anderen Ordner. Ein Klick auf eine Datei öffnet sie im selben Fenster, wenn dort nichts ungespeichert ist – sonst in einem neuen.
 
 Die Breite der Seitenleiste änderst du, indem du ihren rechten Rand ziehst. Ein Doppelklick auf den Rand stellt die ursprüngliche Breite wieder her.
@@ -225,6 +227,7 @@ Markdowner Community Edition ist freie Software unter der GNU General Public Lic
 | ⌘1 – ⌘4 | Raw, Split, Gerendert, Lesen |
 | ⌘F / ⌥⌘F | Suchen / Suchen und Ersetzen |
 | ⌘G / ⇧⌘G | Nächster / vorheriger Treffer |
+| ⌘; | Nächster Rechtschreibfehler (ohne laufende Prüfung: Dokument prüfen) |
 | ⌃⌘S | Seitenleiste ein/aus |
 | ⇧⌘O / ⇧⌘D | Gliederung / Dateien |
 | ⇧⌘T | Formatierungsleiste ein/aus |

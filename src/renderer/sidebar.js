@@ -69,9 +69,55 @@
       b.dataset.level = h.level;
       b.textContent = h.text;
       b.title = b.textContent;
-      b.addEventListener('click', () => app.revealHeading(index, h.line));
+      b.addEventListener('click', () => {
+        pin(index);
+        app.revealHeading(index, h.line);
+      });
       outlineList.append(b);
     });
+    markCurrent();
+  }
+
+  // The heading whose section holds the cursor (Lesen: the section at the top) is marked.
+  let currentIndex = -1;
+  function markCurrent() {
+    if (!visible || panel !== 'outline') return;
+    const index = pinned ? pinned.index : app.currentHeadingIndex();
+    const items = outlineList.querySelectorAll('.outline-item');
+    items.forEach((b, i) => {
+      b.classList.toggle('current', i === index);
+      if (i === index) b.setAttribute('aria-current', 'location'); else b.removeAttribute('aria-current');
+    });
+    if (index !== currentIndex && items[index]) items[index].scrollIntoView({ block: 'nearest' });
+    currentIndex = index;
+  }
+  // A click in the outline marks the clicked heading at once and keeps it marked – while the
+  // document scrolls there (no flicker through the headings in between) and afterwards,
+  // until the user scrolls or moves the cursor.
+  let pinned = null; // { index, settling }
+  let settleTimer = null;
+  function settle() {
+    clearTimeout(settleTimer);
+    settleTimer = setTimeout(() => { if (pinned) pinned.settling = false; }, 250);
+  }
+  function pin(index) {
+    pinned = { index, settling: true };
+    settle();
+    markCurrent();
+  }
+  function unpin() { pinned = null; clearTimeout(settleTimer); }
+  function onUserActivity() {
+    if (pinned) {
+      if (pinned.settling) { settle(); return; } // still the scroll/cursor move from the click
+      unpin();
+    }
+    scheduleMark();
+  }
+  let markPending = false;
+  function scheduleMark() {
+    if (markPending) return;
+    markPending = true;
+    requestAnimationFrame(() => { markPending = false; markCurrent(); });
   }
 
   // ---------- files ----------
@@ -174,6 +220,12 @@
       else { panel = arg; setVisible(true); }
     }
   });
+  document.addEventListener('selectionchange', onUserActivity);
+  $('viewer').addEventListener('scroll', onUserActivity, { passive: true });
+  // Smooth scrolling in the editors after a click: wait for it to end.
+  document.addEventListener('scroll', () => { if (pinned && pinned.settling) settle(); }, { capture: true, passive: true });
+  app.on('mode', () => { unpin(); scheduleMark(); });
+  app.on('viewer-rendered', scheduleMark);
   window.addEventListener('focus', () => { if (visible && panel === 'files') renderFiles(); });
 
   applyVisibility();

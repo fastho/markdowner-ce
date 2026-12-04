@@ -117,6 +117,10 @@
   <footer class="statusbar">
     <span id="status-path" class="status-path">Nicht gespeichert</span>
     <span class="spacer"></span>
+    <span id="status-spelling" class="status-spelling">
+      <button type="button" id="status-spelling-next"></button>
+      <button type="button" id="status-spelling-close" title="Markierungen ausblenden" aria-label="Rechtschreibmarkierungen ausblenden">×</button>
+    </span>
     <button type="button" id="status-sync" class="status-toggle"></button>
     <span id="status-mode"></span>
     <span id="status-count"></span>
@@ -198,6 +202,7 @@ Fließtext mit **fett** und `code`.</pre>
   <script src="renderer.js"></script>
   <script src="search.js"></script>
   <script src="sidebar.js"></script>
+  <script src="spelling.js"></script>
   <script src="tables.js"></script>
   <script src="resizers.js"></script>
 </body>

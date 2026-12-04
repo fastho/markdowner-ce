@@ -1,7 +1,7 @@
 {
   "name": "markdowner",
   "productName": "Markdowner",
-  "version": "0.7.0",
+  "version": "0.8.0",
   "description": "Markdown-Editor/Viewer mit Raw- und WYSIWYG-Bearbeitung",
   "private": true,
   "author": "fastho",

@@ -683,6 +683,11 @@
     }
     if (editor.isWysiwygMode()) {
       scrollTo(nthHeading(mainWwScroller()));
+      // Put the cursor into the heading too, so the outline marks it.
+      const pos = topLevelHeadingPositions(pmView(editor))[index];
+      if (pos !== undefined) {
+        try { silently(() => editor.setSelection(pos + 1, pos + 1)); } catch { /* ignore */ }
+      }
     } else {
       // Each source line is one block in Toast UI's Markdown editor.
       const lineEl = leftScroller()?.children[line];
@@ -694,6 +699,51 @@
       scrollTo(nthHeading(rightScroller()));
       setTimeout(() => { ignoreScroll = false; }, 600);
     }
+  }
+
+  /** Document positions of the top-level headings of a ProseMirror view (WYSIWYG). */
+  function topLevelHeadingPositions(view) {
+    const positions = [];
+    if (view) view.state.doc.forEach((node, offset) => { if (node.type.name === 'heading') positions.push(offset); });
+    return positions;
+  }
+
+  // Heading lines of the source, cached while the text stays the same.
+  let headingCache = { md: null, lines: [] };
+  function headingLines(md) {
+    if (headingCache.md !== md) headingCache = { md, lines: window.mdUtil.parseHeadings(md).map((h) => h.line) };
+    return headingCache.lines;
+  }
+
+  /**
+   * Index of the heading whose section holds the cursor of the main (left) editor, or in
+   * Lesen mode the section at the top of the view; -1 before the first heading.
+   */
+  function currentHeadingIndex() {
+    if (state.mode === 'view') {
+      const root = viewerEl.querySelector('.toastui-editor-contents');
+      if (!root) return -1;
+      const box = viewerEl.getBoundingClientRect();
+      const headings = [...root.querySelectorAll('h1, h2, h3, h4, h5, h6')];
+      // At the very end the last headings cannot reach the top: take the last one in view.
+      const atEnd = viewerEl.scrollTop + viewerEl.clientHeight >= viewerEl.scrollHeight - 2;
+      const limit = atEnd ? box.bottom - 40 : box.top + Math.min(160, viewerEl.clientHeight / 3);
+      let index = -1;
+      headings.forEach((h, i) => { if (h.getBoundingClientRect().top <= limit) index = i; });
+      return index;
+    }
+    if (!editor) return -1;
+    if (editor.isMarkdownMode()) {
+      const [[line]] = editor.getSelection(); // 1-based
+      const lines = headingLines(editor.getMarkdown());
+      let index = -1;
+      while (index + 1 < lines.length && lines[index + 1] <= line - 1) index++;
+      return index;
+    }
+    const view = pmView(editor);
+    if (!view) return -1;
+    const { from } = view.state.selection;
+    return topLevelHeadingPositions(view).filter((pos) => pos < from).length - 1;
   }
 
   // ---------- wiring ----------
@@ -811,6 +861,7 @@
     previewTableWidths,
     setTableWidths,
     revealHeading,
+    currentHeadingIndex,
     openPath: (p, opts) => api.openPath(p, opts),
     showBanner,
   };

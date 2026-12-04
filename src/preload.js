@@ -1,16 +1,38 @@
 const { contextBridge, ipcRenderer, webUtils, webFrame } = require('electron');
 
+function misspelled(word, dotAfter) {
+  if (!webFrame.isWordMisspelled(word)) return false;
+  // An abbreviation such as "bzw." is fine when its full stop follows.
+  return !(dotAfter && webFrame.getWordSuggestions(word).includes(`${word}.`));
+}
+function charAfterSelection() {
+  const sel = window.getSelection();
+  if (!sel || !sel.rangeCount) return '';
+  const r = sel.getRangeAt(0);
+  return r.endContainer.nodeType === 3 ? r.endContainer.data[r.endOffset] || '' : '';
+}
+
 const on = (channel) => (cb) => ipcRenderer.on(channel, (_e, ...args) => cb(...args));
 
 contextBridge.exposeInMainWorld('api', {
   platform: process.platform,
-  // Asks the system spell checker about one word (for the right-click menu: Chromium marks
-  // only words typed in this session, not text that was already in the document).
+  // Asks the system spell checker about the word selected by a right-click (Markdowner marks
+  // misspellings itself, see spelling.js). A following full stop counts: Chromium checks
+  // words without it, so "bzw" is unknown – but its suggestion is "bzw.".
   spellInfo: (word) => {
     const w = String(word).slice(0, 100);
-    const misspelled = webFrame.isWordMisspelled(w);
-    return { misspelled, suggestions: misspelled ? webFrame.getWordSuggestions(w).slice(0, 6) : [] };
+    const dotAfter = charAfterSelection() === '.';
+    if (!misspelled(w, dotAfter)) return { misspelled: false, suggestions: [] };
+    let suggestions = webFrame.getWordSuggestions(w);
+    if (dotAfter) suggestions = suggestions.map((s) => s.replace(/\.$/, ''));
+    suggestions = [...new Set(suggestions)].filter((s) => s && s !== w).slice(0, 6);
+    return { misspelled: true, suggestions };
   },
+  // The words of a list the system spell checker does not know (spelling.js). A word with
+  // a trailing "." stands for the word followed by a full stop in the text.
+  misspelledWords: (words) => (Array.isArray(words) ? words : [])
+    .map((w) => String(w).slice(0, 101))
+    .filter((w) => (w.endsWith('.') ? misspelled(w.slice(0, -1), true) : misspelled(w, false))),
   saveFile: (args) => ipcRenderer.invoke('save-file', args),
   exportHtml: (args) => ipcRenderer.invoke('export-html', args),
   exportPdf: (args) => ipcRenderer.invoke('export-pdf', args),
@@ -21,6 +43,7 @@ contextBridge.exposeInMainWorld('api', {
   chooseMarkdownFile: (defaultDir) => ipcRenderer.invoke('choose-markdown-file', defaultDir),
   getAppShortcuts: () => ipcRenderer.invoke('app-shortcuts'),
   runMenuShortcut: (accelerator) => ipcRenderer.send('menu-shortcut', accelerator),
+  getSpellLive: () => ipcRenderer.invoke('spell-live'),
   getEdition: () => ipcRenderer.invoke('edition-info'),
   getUpdaterSettings: () => ipcRenderer.invoke('updater-settings'),
   setUpdaterAutoCheck: (on) => ipcRenderer.invoke('updater-set-auto', on),

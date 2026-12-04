@@ -137,7 +137,10 @@ async function isFirstRun() {
 
 // ---------- spell checking ----------
 // macOS's own spell checker: languages and learned words come from the system
-// (Systemeinstellungen → Tastatur → Textkorrektur). Markdowner only switches it on/off.
+// (Systemeinstellungen → Tastatur → Textkorrektur). Chromium's checker stays on for the
+// editors' word lookups, but the editors mark misspellings themselves (spelling.js), so
+// that text already in the document is checked and abbreviations like "bzw." work.
+// prefs.spellcheck switches that live marking on/off.
 const prefsFile = () => path.join(app.getPath('userData'), 'preferences.json');
 let prefs = { spellcheck: true };
 
@@ -151,22 +154,23 @@ function savePrefs() {
 }
 function setSpellcheck(on) {
   prefs.spellcheck = !!on;
-  session.defaultSession.setSpellCheckerEnabled(prefs.spellcheck);
   savePrefs();
   buildMenu();
+  BrowserWindow.getAllWindows().forEach((w) => sendCommand('spell-live', prefs.spellcheck, w));
 }
+ipcMain.handle('spell-live', () => prefs.spellcheck);
 
 /**
- * Spelling of the word under a right-click. Chromium reports a misspelling only for words
- * it has marked, and it marks only words typed in this session – so for text that was
- * already there, ask the system spell checker about the word macOS selected on right-click.
+ * Spelling of the word under a right-click. Chromium reports a misspelling only for words it
+ * marked itself (plain text fields); in the editors, ask the system spell checker about the
+ * word macOS selected on right-click.
  */
 async function spellingAt(wc, params) {
   if (params.misspelledWord) {
     return { word: params.misspelledWord, suggestions: params.dictionarySuggestions, marked: true };
   }
   const word = (params.selectionText || '').trim();
-  if (!prefs.spellcheck || !params.isEditable || !/^\p{L}[\p{L}\p{M}'’-]{0,60}$/u.test(word)) return null;
+  if (!params.isEditable || !/^\p{L}[\p{L}\p{M}'’-]{0,60}$/u.test(word)) return null;
   try {
     const info = await wc.executeJavaScript(`window.api.spellInfo(${JSON.stringify(word)})`);
     if (info && info.misspelled) return { word, suggestions: info.suggestions || [], marked: false };
@@ -190,7 +194,14 @@ async function showContextMenu(win, params) {
     }
     items.push(
       { type: 'separator' },
-      { label: 'Wort lernen', click: () => wc.session.addWordToSpellCheckerDictionary(spelling.word) },
+      {
+        label: 'Wort lernen',
+        click: () => {
+          wc.session.addWordToSpellCheckerDictionary(spelling.word);
+          sendCommand('spell-forget', spelling.word, win);
+        },
+      },
+      ...(spelling.marked ? [] : [{ label: 'Ignorieren', click: () => sendCommand('spell-ignore', spelling.word, win) }]),
       { type: 'separator' },
     );
   }
@@ -202,7 +213,7 @@ async function showContextMenu(win, params) {
       { type: 'separator' },
       { role: 'selectAll', label: 'Alles auswählen' },
       { type: 'separator' },
-      { label: 'Rechtschreibung prüfen', type: 'checkbox', checked: prefs.spellcheck, click: (item) => setSpellcheck(item.checked) },
+      { label: 'Rechtschreibung beim Schreiben prüfen', type: 'checkbox', checked: prefs.spellcheck, click: (item) => setSpellcheck(item.checked) },
     );
   } else if (params.selectionText && params.selectionText.trim()) {
     items.push({ role: 'copy', label: 'Kopieren' });
@@ -472,7 +483,15 @@ function buildMenu() {
         { label: 'Weitersuchen', accelerator: 'CmdOrCtrl+G', click: (_item, win) => sendCommand('find-next', undefined, win) },
         { label: 'Rückwärts suchen', accelerator: 'CmdOrCtrl+Shift+G', click: (_item, win) => sendCommand('find-prev', undefined, win) },
         { type: 'separator' },
-        { label: 'Rechtschreibung prüfen', type: 'checkbox', checked: prefs.spellcheck, click: (item) => setSpellcheck(item.checked) },
+        {
+          label: 'Rechtschreibung',
+          submenu: [
+            { label: prefs.spellcheck ? 'Nächster Fehler' : 'Dokument prüfen', accelerator: 'CmdOrCtrl+;', click: (_item, win) => sendCommand('spell-check', undefined, win) },
+            { label: 'Markierungen ausblenden', enabled: !prefs.spellcheck, click: (_item, win) => sendCommand('spell-clear', undefined, win) },
+            { type: 'separator' },
+            { label: 'Beim Schreiben prüfen', type: 'checkbox', checked: prefs.spellcheck, click: (item) => setSpellcheck(item.checked) },
+          ],
+        },
       ],
     },
     {
@@ -778,7 +797,7 @@ app.whenReady().then(async () => {
   });
   if (pro && typeof pro.setup === 'function') pro.setup({ app, ipcMain, edition: EDITION });
   loadPrefs();
-  session.defaultSession.setSpellCheckerEnabled(prefs.spellcheck);
+  session.defaultSession.setSpellCheckerEnabled(true);
   buildMenu();
   updater.start().then(buildMenu).catch(() => {});
   // Packaged builds get the icon from the bundle; during development show it in the Dock too.

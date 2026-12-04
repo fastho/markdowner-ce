@@ -186,6 +186,7 @@ body {
   user-select: none;
 }
 .statusbar .spacer { flex: 1; }
+.statusbar > :not(.status-path):not(.spacer) { flex: none; white-space: nowrap; }
 .status-toggle {
   display: none;
   height: 18px;
@@ -200,6 +201,27 @@ body {
 .status-toggle[aria-pressed="true"] { color: var(--accent); border-color: var(--accent); }
 .status-toggle:hover { background: var(--accent-soft); }
 .status-toggle:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+/* Whole-document spell check (spelling.js) */
+::highlight(md-spelling) {
+  text-decoration: underline wavy #e5484d;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 2px;
+}
+.status-spelling { display: none; align-items: center; gap: 2px; }
+.spelling-active .status-spelling { display: inline-flex; }
+.status-spelling button {
+  height: 18px;
+  padding: 0 7px;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  background: transparent;
+  color: var(--muted);
+  font: 11px var(--sans);
+}
+.status-spelling button:hover { background: var(--accent-soft); }
+#status-spelling-close { padding: 0 5px; border-color: transparent; }
+.spelling-live #status-spelling-close { display: none; }
 .status-path {
   overflow: hidden;
   text-overflow: ellipsis;
@@ -514,6 +536,11 @@ body {
 .outline-item[data-level="1"] { font-weight: 600; }
 .outline-item:not([data-level="1"]):not([data-level="2"]) { color: var(--muted); }
 .outline-item:hover, .file-item:hover { background: var(--seg-bg); }
+.outline-item.current,
+.outline-item.current:hover {
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+  color: var(--accent);
+}
 
 .files-head {
   display: flex;
