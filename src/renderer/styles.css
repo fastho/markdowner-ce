@@ -186,6 +186,20 @@ body {
   user-select: none;
 }
 .statusbar .spacer { flex: 1; }
+.status-toggle {
+  display: none;
+  height: 18px;
+  padding: 0 7px;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  background: transparent;
+  color: var(--muted);
+  font: 11px var(--sans);
+}
+.mode-split .status-toggle { display: inline-block; }
+.status-toggle[aria-pressed="true"] { color: var(--accent); border-color: var(--accent); }
+.status-toggle:hover { background: var(--accent-soft); }
+.status-toggle:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .status-path {
   overflow: hidden;
   text-overflow: ellipsis;

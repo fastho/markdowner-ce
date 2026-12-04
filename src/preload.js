@@ -1,9 +1,16 @@
-const { contextBridge, ipcRenderer, webUtils } = require('electron');
+const { contextBridge, ipcRenderer, webUtils, webFrame } = require('electron');
 
 const on = (channel) => (cb) => ipcRenderer.on(channel, (_e, ...args) => cb(...args));
 
 contextBridge.exposeInMainWorld('api', {
   platform: process.platform,
+  // Asks the system spell checker about one word (for the right-click menu: Chromium marks
+  // only words typed in this session, not text that was already in the document).
+  spellInfo: (word) => {
+    const w = String(word).slice(0, 100);
+    const misspelled = webFrame.isWordMisspelled(w);
+    return { misspelled, suggestions: misspelled ? webFrame.getWordSuggestions(w).slice(0, 6) : [] };
+  },
   saveFile: (args) => ipcRenderer.invoke('save-file', args),
   exportHtml: (args) => ipcRenderer.invoke('export-html', args),
   exportPdf: (args) => ipcRenderer.invoke('export-pdf', args),

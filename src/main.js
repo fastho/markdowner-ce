@@ -135,6 +135,81 @@ async function isFirstRun() {
   }
 }
 
+// ---------- spell checking ----------
+// macOS's own spell checker: languages and learned words come from the system
+// (Systemeinstellungen → Tastatur → Textkorrektur). Markdowner only switches it on/off.
+const prefsFile = () => path.join(app.getPath('userData'), 'preferences.json');
+let prefs = { spellcheck: true };
+
+function loadPrefs() {
+  try { prefs = { ...prefs, ...JSON.parse(fsSync.readFileSync(prefsFile(), 'utf8')) }; } catch { /* defaults */ }
+}
+function savePrefs() {
+  fs.mkdir(path.dirname(prefsFile()), { recursive: true })
+    .then(() => fs.writeFile(prefsFile(), JSON.stringify(prefs, null, 2), 'utf8'))
+    .catch(() => {});
+}
+function setSpellcheck(on) {
+  prefs.spellcheck = !!on;
+  session.defaultSession.setSpellCheckerEnabled(prefs.spellcheck);
+  savePrefs();
+  buildMenu();
+}
+
+/**
+ * Spelling of the word under a right-click. Chromium reports a misspelling only for words
+ * it has marked, and it marks only words typed in this session – so for text that was
+ * already there, ask the system spell checker about the word macOS selected on right-click.
+ */
+async function spellingAt(wc, params) {
+  if (params.misspelledWord) {
+    return { word: params.misspelledWord, suggestions: params.dictionarySuggestions, marked: true };
+  }
+  const word = (params.selectionText || '').trim();
+  if (!prefs.spellcheck || !params.isEditable || !/^\p{L}[\p{L}\p{M}'’-]{0,60}$/u.test(word)) return null;
+  try {
+    const info = await wc.executeJavaScript(`window.api.spellInfo(${JSON.stringify(word)})`);
+    if (info && info.misspelled) return { word, suggestions: info.suggestions || [], marked: false };
+  } catch { /* page not ready */ }
+  return null;
+}
+
+/** Right-click menu: spelling suggestions, then the usual editing commands. */
+async function showContextMenu(win, params) {
+  const wc = win.webContents;
+  const items = [];
+  const spelling = await spellingAt(wc, params);
+  if (win.isDestroyed()) return;
+  if (spelling) {
+    // A marked word is replaced via the marker; otherwise the right-click selected the word.
+    const replace = (s) => (spelling.marked ? wc.replaceMisspelling(s) : wc.insertText(s));
+    if (spelling.suggestions.length) {
+      items.push(...spelling.suggestions.slice(0, 6).map((s) => ({ label: s, click: () => replace(s) })));
+    } else {
+      items.push({ label: 'Keine Vorschläge', enabled: false });
+    }
+    items.push(
+      { type: 'separator' },
+      { label: 'Wort lernen', click: () => wc.session.addWordToSpellCheckerDictionary(spelling.word) },
+      { type: 'separator' },
+    );
+  }
+  if (params.isEditable) {
+    items.push(
+      { role: 'cut', label: 'Ausschneiden', enabled: params.editFlags.canCut },
+      { role: 'copy', label: 'Kopieren', enabled: params.editFlags.canCopy },
+      { role: 'paste', label: 'Einsetzen', enabled: params.editFlags.canPaste },
+      { type: 'separator' },
+      { role: 'selectAll', label: 'Alles auswählen' },
+      { type: 'separator' },
+      { label: 'Rechtschreibung prüfen', type: 'checkbox', checked: prefs.spellcheck, click: (item) => setSpellcheck(item.checked) },
+    );
+  } else if (params.selectionText && params.selectionText.trim()) {
+    items.push({ role: 'copy', label: 'Kopieren' });
+  }
+  if (items.length) Menu.buildFromTemplate(items).popup({ window: win });
+}
+
 // ---------- windows ----------
 function createWindow(filePath, { restore, help, anchor } = {}) {
   const win = new BrowserWindow({
@@ -185,6 +260,7 @@ function createWindow(filePath, { restore, help, anchor } = {}) {
     e.preventDefault();
     if (/^(https?|mailto):/i.test(url)) shell.openExternal(url);
   });
+  win.webContents.on('context-menu', (_e, params) => showContextMenu(win, params));
   win.webContents.setWindowOpenHandler(({ url }) => {
     if (/^(https?|mailto):/i.test(url)) shell.openExternal(url);
     return { action: 'deny' };
@@ -395,6 +471,8 @@ function buildMenu() {
         { label: 'Suchen und Ersetzen …', accelerator: 'CmdOrCtrl+Alt+F', click: (_item, win) => sendCommand('replace', undefined, win) },
         { label: 'Weitersuchen', accelerator: 'CmdOrCtrl+G', click: (_item, win) => sendCommand('find-next', undefined, win) },
         { label: 'Rückwärts suchen', accelerator: 'CmdOrCtrl+Shift+G', click: (_item, win) => sendCommand('find-prev', undefined, win) },
+        { type: 'separator' },
+        { label: 'Rechtschreibung prüfen', type: 'checkbox', checked: prefs.spellcheck, click: (item) => setSpellcheck(item.checked) },
       ],
     },
     {
@@ -409,6 +487,7 @@ function buildMenu() {
         { label: 'Gliederung', accelerator: 'CmdOrCtrl+Shift+O', click: (_item, win) => sendCommand('sidebar', 'outline', win) },
         { label: 'Dateien', accelerator: 'CmdOrCtrl+Shift+D', click: (_item, win) => sendCommand('sidebar', 'files', win) },
         { label: 'Formatierungsleiste ein/aus', accelerator: 'CmdOrCtrl+Shift+T', click: (_item, win) => sendCommand('toggle-toolbar', undefined, win) },
+        { label: 'Split: Scrollen koppeln ein/aus', click: (_item, win) => sendCommand('toggle-scroll-sync', undefined, win) },
         { type: 'separator' },
         { role: 'resetZoom', label: 'Originalgröße' },
         { role: 'zoomIn', label: 'Vergrößern' },
@@ -698,6 +777,8 @@ app.whenReady().then(async () => {
     }),
   });
   if (pro && typeof pro.setup === 'function') pro.setup({ app, ipcMain, edition: EDITION });
+  loadPrefs();
+  session.defaultSession.setSpellCheckerEnabled(prefs.spellcheck);
   buildMenu();
   updater.start().then(buildMenu).catch(() => {});
   // Packaged builds get the icon from the bundle; during development show it in the Dock too.

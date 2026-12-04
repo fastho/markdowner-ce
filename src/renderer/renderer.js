@@ -28,6 +28,7 @@
     wysiwygSource: null,
     wysiwygEdited: false,
     toolbar: localStorageGet('toolbar') !== 'off',
+    scrollSync: localStorageGet('scrollSync') !== 'off', // Split: the other side scrolls along
     lastFocused: 'main', // 'main' | 'rich'
     // The built-in help: opens in Lesen mode, never counts as changed, saving makes a copy.
     isHelp: false,
@@ -273,7 +274,7 @@
   richEl.addEventListener('focusin', () => { scrollDriver = 'right'; });
 
   function onSplitScroll(side, e) {
-    if (state.mode !== 'split' || !rich || ignoreScroll || scrollDriver !== side) return;
+    if (state.mode !== 'split' || !rich || !state.scrollSync || ignoreScroll || scrollDriver !== side) return;
     const from = side === 'left' ? leftScroller() : rightScroller();
     const to = side === 'left' ? rightScroller() : leftScroller();
     if (!from || !to || e.target !== from) return;
@@ -285,6 +286,31 @@
   }
   editorEl.addEventListener('scroll', (e) => onSplitScroll('left', e), true);
   richEl.addEventListener('scroll', (e) => onSplitScroll('right', e), true);
+
+  // Switch: menu Darstellung, or the button in the status bar (visible in Split mode).
+  const syncButton = $('status-sync');
+  function showScrollSync() {
+    syncButton.textContent = state.scrollSync ? 'Scrollen gekoppelt' : 'Scrollen getrennt';
+    syncButton.setAttribute('aria-pressed', String(state.scrollSync));
+    syncButton.title = state.scrollSync
+      ? 'Beide Seiten scrollen gemeinsam – klicken zum Trennen'
+      : 'Beide Seiten scrollen unabhängig – klicken zum Koppeln';
+  }
+  function setScrollSync(on, persist = true) {
+    state.scrollSync = on;
+    if (persist) localStorageSet('scrollSync', on ? 'on' : 'off');
+    showScrollSync();
+    // Line the other side up right away when coupling again.
+    if (on && state.mode === 'split' && rich) {
+      const from = scrollDriver === 'right' ? rightScroller() : leftScroller();
+      if (from) onSplitScroll(scrollDriver === 'right' ? 'right' : 'left', { target: from });
+    }
+  }
+  syncButton.addEventListener('click', () => setScrollSync(!state.scrollSync));
+  window.addEventListener('storage', (e) => {
+    if (e.key === 'markdowner.scrollSync') setScrollSync(e.newValue !== 'off', false);
+  });
+  showScrollSync();
 
   // ---------- read-only viewer ----------
   let viewerRender = 0;
@@ -708,6 +734,7 @@
       case 'print': await runExport('print'); break;
       case 'mode': setMode(arg); break;
       case 'toggle-toolbar': toggleToolbar(); break;
+      case 'toggle-scroll-sync': setScrollSync(!state.scrollSync); break;
       case 'settings': window.markdownerSettings.open(); break;
       default: emit('command', cmd, arg); break;
     }

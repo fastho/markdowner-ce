@@ -36,6 +36,8 @@ Links steht der Quelltext, rechts das gestaltete Dokument. Was du auf einer Seit
 
 Die Aufteilung lässt sich anpassen: Ziehe die Trennlinie zwischen den beiden Seiten nach links oder rechts. Ein Doppelklick auf die Linie teilt wieder halb und halb.
 
+Willst du an zwei Stellen gleichzeitig sein, trenne das gemeinsame Scrollen: Klick unten in der Statusleiste auf **Scrollen gekoppelt** (wird zu *Scrollen getrennt*) oder wähle **Darstellung → Split: Scrollen koppeln ein/aus**. Beim erneuten Koppeln springt die andere Seite an die passende Stelle.
+
 ### Gerendert
 
 Du arbeitest direkt im gestalteten Text: Überschriften, Listen, Tabellen und Links siehst du so, wie sie später aussehen. Code-Blöcke bekommen oben rechts eine Sprachauswahl.
@@ -122,7 +124,14 @@ Drei Schalter verfeinern die Suche: **Aa** beachtet Groß- und Kleinschreibung, 
 
 Die Suche arbeitet in dem Bereich, in dem du zuletzt geschrieben hast – im Split-Modus also links oder rechts. Im Lesemodus kannst du suchen, aber nicht ersetzen.
 
-## Bilder
+## Rechtschreibung
+
+Markdowner nutzt die Rechtschreibprüfung von macOS – mit den Sprachen und gelernten Wörtern aus **Systemeinstellungen → Tastatur → Textkorrektur**. Die Sprache erkennt macOS selbst.
+
+- Falsch geschriebene Wörter werden beim Tippen rot unterstrichen. Text, der beim Öffnen schon im Dokument stand, unterstreicht der Editor nicht; per Rechtsklick lässt sich aber jedes Wort prüfen.
+- **Rechtsklick** auf ein Wort zeigt Vorschläge – ein Klick ersetzt es. **Wort lernen** nimmt es ins Wörterbuch von macOS auf, es gilt dann auch in anderen Programmen.
+- Ein- und ausschalten: **Bearbeiten → Rechtschreibung prüfen** oder im Rechtsklick-Menü.
+
 
 Bilder fügst du per Einsetzen (⌘V), durch Hineinziehen oder über das Bild-Symbol der Formatierungsleiste ein. Markdowner speichert sie als eigene Datei im Ordner `images` neben deinem Dokument und verlinkt sie dort, zum Beispiel `![Bild](images/bild-20261201-101500.png)`.
 
