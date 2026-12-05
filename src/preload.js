@@ -28,6 +28,8 @@ contextBridge.exposeInMainWorld('api', {
     suggestions = [...new Set(suggestions)].filter((s) => s && s !== w).slice(0, 6);
     return { misspelled: true, suggestions };
   },
+  // False while the system spell checker is still starting: then it calls every word right.
+  spellReady: () => webFrame.isWordMisspelled('qxzjvkwq'),
   // The words of a list the system spell checker does not know (spelling.js). A word with
   // a trailing "." stands for the word followed by a full stop in the text.
   misspelledWords: (words) => (Array.isArray(words) ? words : [])

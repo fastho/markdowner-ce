@@ -6,11 +6,11 @@ Markdown-Editor und -Viewer für macOS. Schreiben im Quelltext, direkt im gestal
 
 ## Download und Installation
 
-1. Unter [Releases](../../releases/latest) die Datei `Markdowner-<Version>-arm64.dmg` laden.
+1. Unter [Releases](../../releases/latest) die passende Datei laden: `Markdowner-<Version>-arm64.dmg` für Macs mit Apple-Chip (M1 oder neuer), `Markdowner-<Version>-x64.dmg` für Intel-Macs. Welcher Chip eingebaut ist, steht unter **Apple-Menü → Über diesen Mac**.
 2. Öffnen und **Markdowner** in den Ordner **Programme** ziehen.
 3. Beim ersten Start meldet macOS, dass die App nicht verifiziert ist: Markdowner ist (noch) nicht von Apple notarisiert. Freigeben unter **Systemeinstellungen → Datenschutz & Sicherheit → „Dennoch öffnen“**.
 
-Voraussetzung: Mac mit Apple-Chip (M1 oder neuer).
+Voraussetzung: macOS 12 (Monterey) oder neuer, auf Apple-Chip oder Intel.
 
 **Updates:** Markdowner prüft selbst auf neue Versionen (abschaltbar in den Einstellungen) und lädt sie auf Wunsch herunter. Jede Update-Datei ist signiert; die App prüft Signatur und Prüfsumme, bevor sie das Update öffnet. Installiert wird wie oben durch Ziehen in „Programme“.
 
@@ -22,7 +22,7 @@ Die eingebaute Hilfe (Hilfe → Markdowner-Hilfe, ⌘?) erklärt alle Funktionen
 nvm use            # Node 22 (.nvmrc)
 npm ci
 npm start          # zum Ausprobieren
-npm run dist:dir   # App bauen (dist/mac-arm64/Markdowner.app)
+npm run dist:dir   # App bauen (dist/mac-arm64/Markdowner.app; Intel: npm run dist:dir:x64 → dist/mac)
 ```
 
 Aufbau, Architektur und Sicherheitskonzept stehen in den Abschnitten unten und in den Kommentaren der Quelldateien.

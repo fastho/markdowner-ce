@@ -62,7 +62,7 @@ function createUpdater({ edition, sendToWindows }) {
   const cfg = edition.updates || null;
   const settingsFile = () => path.join(app.getPath('userData'), 'updater.json');
   let settings = { autoCheck: true, skipVersion: null, lastCheck: 0 };
-  let available = null; // { version, notes, pageUrl, manifest, dmgUrl }
+  let available = null; // { version, notes, pageUrl, download: { file, size, sha256 }, dmgUrl }
   let downloading = false;
   let timer = null;
 
@@ -133,17 +133,23 @@ function createUpdater({ edition, sendToWindows }) {
     if (manifest.app !== 'markdowner' || manifest.edition !== edition.id || manifest.version !== version) {
       throw new Error('Die Update-Daten passen nicht zu diesem Release.');
     }
-    if (!/^[A-Za-z0-9._-]+\.dmg$/.test(manifest.file) || !/^[a-f0-9]{64}$/.test(manifest.sha256)
-      || !(manifest.size > 0 && manifest.size <= MAX_DMG_BYTES)) {
+    // One DMG per processor ("downloads"); releases up to 0.8.0 had only the arm64 one,
+    // in the top-level fields.
+    const entry = manifest.downloads && typeof manifest.downloads === 'object'
+      ? manifest.downloads[process.arch]
+      : (process.arch === 'arm64' ? manifest : null);
+    if (!entry) throw new Error('Das Release enthält keine Installationsdatei für diesen Mac.');
+    if (!/^[A-Za-z0-9._-]+\.dmg$/.test(entry.file) || !/^[a-f0-9]{64}$/.test(entry.sha256)
+      || !(entry.size > 0 && entry.size <= MAX_DMG_BYTES)) {
       throw new Error('Die Update-Daten sind unvollständig.');
     }
-    const dmgAsset = asset(manifest.file);
+    const dmgAsset = asset(entry.file);
     if (!dmgAsset || !assetUrlOk(dmgAsset.browser_download_url)) throw new Error('Die Installationsdatei fehlt im Release.');
     available = {
       version,
       notes: markdownToPlainText(release.body).slice(0, 4000),
       pageUrl: pageUrlOk(release.html_url) ? release.html_url : null,
-      manifest,
+      download: { file: entry.file, size: entry.size, sha256: entry.sha256 },
       dmgUrl: dmgAsset.browser_download_url,
     };
     return available;
@@ -174,7 +180,7 @@ function createUpdater({ edition, sendToWindows }) {
   async function download(parent) {
     if (!available || downloading) return;
     downloading = true;
-    const { manifest, dmgUrl, version } = available;
+    const { download: manifest, dmgUrl, version } = available;
     sendToWindows('update-progress', { version, percent: 0 });
     try {
       const res = await net.fetch(dmgUrl, { headers: { 'User-Agent': headers['User-Agent'] }, redirect: 'follow' });

@@ -75,15 +75,48 @@
     return found;
   }
 
-  /** Marks all unknown words in the visible editors; returns their number. */
+  // Right after start the system spell checker may not answer yet (it would call every word
+  // right, and that would be cached): try again shortly.
+  let readyTimer = null;
+  function whenReady() {
+    if (api.spellReady()) return true;
+    clearTimeout(readyTimer);
+    readyTimer = setTimeout(() => { if (active()) check(); }, 400);
+    return false;
+  }
+
+  /**
+   * Marks all unknown words in the visible editors. Each lookup asks the browser process
+   * (about 2 ms), so new words are looked up in short slices between which the editor stays
+   * responsive; the marks grow as the answers come in. Resolves when done (false if a newer
+   * check took over).
+   */
+  let checkRun = 0;
+  const SLICE_MS = 20;
   function check() {
     silenceChromium();
+    if (!whenReady()) return Promise.resolve(false);
+    const run = ++checkRun;
     const found = roots().map((root) => ({ root, words: wordsIn(root) }));
     const unknown = [...new Set(found.flatMap((f) => f.words.map((w) => w.key)))].filter((k) => !known.has(k));
-    if (unknown.length) {
-      const bad = new Set(api.misspelledWords(unknown));
-      unknown.forEach((k) => known.set(k, bad.has(k)));
-    }
+    return new Promise((resolve) => {
+      const step = () => {
+        if (run !== checkRun) { resolve(false); return; }
+        const start = performance.now();
+        while (unknown.length && performance.now() - start < SLICE_MS) {
+          const batch = unknown.splice(0, 5);
+          const bad = new Set(api.misspelledWords(batch));
+          batch.forEach((k) => known.set(k, bad.has(k)));
+        }
+        buildMarks(found);
+        if (unknown.length) { setTimeout(step, 0); return; }
+        resolve(true);
+      };
+      step();
+    });
+  }
+
+  function buildMarks(found) {
     marks = [];
     for (const { root, words } of found) {
       for (const w of words) {
@@ -96,7 +129,6 @@
     }
     paint();
     showStatus();
-    return marks.length;
   }
 
   /** The word at the cursor is left unmarked – it may still be being typed. */
@@ -187,8 +219,7 @@
   app.on('command', (cmd, arg) => {
     if (cmd === 'spell-check') {
       if (!live) manual = true;
-      check();
-      selectNext();
+      check().then((done) => { if (done) selectNext(); });
     } else if (cmd === 'spell-clear') { manual = false; clearMarks(); }
     else if (cmd === 'spell-live') setLive(arg);
     else if (cmd === 'spell-forget') { known.clear(); recheck(0); } // learned: "Wort" and "Wort." alike

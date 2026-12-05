@@ -13,6 +13,7 @@ const src = path.join(root, 'quicklook');
 const pkg = require(path.join(root, 'package.json'));
 const NAME = 'MarkdownerQuickLook';
 const appex = path.join(root, 'build', 'quicklook', `${NAME}.appex`);
+const BUILD = path.join(root, 'build', 'quicklook');
 const contents = path.join(appex, 'Contents');
 const resources = path.join(contents, 'Resources');
 const MIN_MACOS = '12.0';
@@ -119,23 +120,33 @@ async function main() {
   fs.copyFileSync(path.join(src, 'preview.css'), path.join(resources, 'preview.css'));
   fs.writeFileSync(path.join(resources, 'katex.css'), katexCss());
 
-  // 3) The extension binary.
+  // 3) The extension binary: one for Apple Silicon and one for Intel, joined into a
+  //    universal binary, so the same extension fits both builds of the app.
+  const sdk = execFileSync('xcrun', ['--show-sdk-path', '--sdk', 'macosx'], { encoding: 'utf8' }).trim();
+  const slices = [];
   try {
-    execFileSync('xcrun', [
-      'swiftc', '-O',
-      '-parse-as-library',
-      '-application-extension',
-      '-module-name', NAME,
-      '-target', `arm64-apple-macos${MIN_MACOS}`,
-      '-sdk', execFileSync('xcrun', ['--show-sdk-path', '--sdk', 'macosx'], { encoding: 'utf8' }).trim(),
-      '-Xlinker', '-e', '-Xlinker', '_NSExtensionMain',
-      path.join(src, 'PreviewProvider.swift'),
-      '-o', path.join(contents, 'MacOS', NAME),
-    ], { stdio: 'inherit' });
+    for (const arch of ['arm64', 'x86_64']) {
+      const out = path.join(BUILD, `${NAME}-${arch}`);
+      execFileSync('xcrun', [
+        'swiftc', '-O',
+        '-parse-as-library',
+        '-application-extension',
+        '-module-name', NAME,
+        '-target', `${arch}-apple-macos${MIN_MACOS}`,
+        '-sdk', sdk,
+        '-Xlinker', '-e', '-Xlinker', '_NSExtensionMain',
+        path.join(src, 'PreviewProvider.swift'),
+        '-o', out,
+      ], { stdio: 'inherit' });
+      slices.push(out);
+    }
+    execFileSync('lipo', ['-create', ...slices, '-output', path.join(contents, 'MacOS', NAME)], { stdio: 'inherit' });
   } catch (err) {
     console.error('\n✖ Quick Look: Swift-Compiler fehlt oder Fehler beim Übersetzen.');
     console.error('  Apple-Entwicklerwerkzeuge installieren: xcode-select --install\n');
     process.exit(1);
+  } finally {
+    slices.forEach((f) => fs.rmSync(f, { force: true }));
   }
 
   fs.writeFileSync(path.join(contents, 'Info.plist'), infoPlist());
