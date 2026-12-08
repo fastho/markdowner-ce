@@ -453,6 +453,7 @@ function buildMenu() {
       label: 'Ablage',
       submenu: [
         { label: 'Neu', accelerator: 'CmdOrCtrl+N', click: () => createWindow() },
+        { label: 'Neue Datei im Ordner …', accelerator: 'CmdOrCtrl+Alt+N', click: (_item, win) => sendCommand('new-file-here', undefined, win) },
         { label: 'Öffnen …', accelerator: 'CmdOrCtrl+O', click: showOpenDialog },
         ...(isMac ? [{ role: 'recentDocuments', label: 'Zuletzt benutzt', submenu: [{ role: 'clearRecentDocuments', label: 'Liste löschen' }] }] : []),
         { type: 'separator' },
@@ -507,6 +508,9 @@ function buildMenu() {
         { label: 'Dateien', accelerator: 'CmdOrCtrl+Shift+D', click: (_item, win) => sendCommand('sidebar', 'files', win) },
         { label: 'Formatierungsleiste ein/aus', accelerator: 'CmdOrCtrl+Shift+T', click: (_item, win) => sendCommand('toggle-toolbar', undefined, win) },
         { label: 'Split: Scrollen koppeln ein/aus', click: (_item, win) => sendCommand('toggle-scroll-sync', undefined, win) },
+        { type: 'separator' },
+        { label: 'Text breiter', accelerator: 'CmdOrCtrl+Alt+Plus', click: (_item, win) => sendCommand('text-wider', undefined, win) },
+        { label: 'Text schmaler', accelerator: 'CmdOrCtrl+Alt+-', click: (_item, win) => sendCommand('text-narrower', undefined, win) },
         { type: 'separator' },
         { role: 'resetZoom', label: 'Originalgröße' },
         { role: 'zoomIn', label: 'Vergrößern' },
@@ -638,6 +642,31 @@ ipcMain.handle('list-dir', async (e, dir) => {
     .filter((d) => d.isDirectory() || MD_EXT.test(d.name))
     .map((d) => ({ name: d.name, path: path.join(dir, d.name), isDir: d.isDirectory() }))
     .sort((a, b) => (a.isDir === b.isDir ? a.name.localeCompare(b.name, 'de', { numeric: true }) : a.isDir ? -1 : 1));
+});
+
+// A new Markdown file in a folder the window may list (Dateien → +). The name may contain
+// subfolders ("notizen/idee"); ".md" is added when it has no Markdown/text extension.
+// Never overwrites: an existing file is an error.
+ipcMain.handle('create-file', async (e, dir, name) => {
+  const win = winOf(e);
+  if (!win || typeof dir !== 'string' || !isAllowedDir(win, dir)) {
+    throw new Error('Dieser Ordner ist für das Fenster nicht freigegeben.');
+  }
+  const parts = String(name || '').normalize('NFC').split(/[\\/]/).map((p) => p.trim()).filter(Boolean);
+  if (!parts.length || parts.some((p) => p.startsWith('.') || /[\0:]/.test(p) || p.length > 255)) {
+    throw new Error('Ungültiger Dateiname.');
+  }
+  if (!MD_EXT.test(parts[parts.length - 1])) parts[parts.length - 1] += '.md';
+  const file = path.resolve(dir, ...parts);
+  if (!isAllowedDir(win, path.dirname(file))) throw new Error('Ungültiger Dateiname.');
+  await fs.mkdir(path.dirname(file), { recursive: true });
+  try {
+    await fs.writeFile(file, '', { flag: 'wx' });
+  } catch (err) {
+    if (err.code === 'EEXIST') throw new Error(`„${parts[parts.length - 1]}“ gibt es dort schon.`);
+    throw err;
+  }
+  return file;
 });
 
 // Accelerators of the app's own menu items, so the renderer can keep them away from the editor.

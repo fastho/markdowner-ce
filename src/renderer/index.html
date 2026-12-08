@@ -57,6 +57,9 @@
       <div class="sidebar-panel" id="panel-files" hidden>
         <div class="files-head">
           <span class="files-root" id="files-root-name"></span>
+          <button class="icon-btn small" id="files-new" title="Neue Datei …">
+            <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 4.5v11M4.5 10h11"/></svg>
+          </button>
           <button class="icon-btn small" id="files-refresh" title="Aktualisieren">
             <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M15.5 9.5a5.5 5.5 0 1 1-1.6-3.9M15.5 3.5v3h-3"/></svg>
           </button>
@@ -121,6 +124,11 @@
       <button type="button" id="status-spelling-next"></button>
       <button type="button" id="status-spelling-close" title="Markierungen ausblenden" aria-label="Rechtschreibmarkierungen ausblenden">×</button>
     </span>
+    <label class="status-width" id="status-width" title="Textbreite – Doppelklick auf die Zahl: Standard (⌥⌘+ / ⌥⌘−)">
+      <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 10h14M6 7l-3 3 3 3M14 7l3 3-3 3"/></svg>
+      <input type="range" id="status-width-range" min="480" max="1500" step="20" aria-label="Textbreite" />
+      <output id="status-width-value"></output>
+    </label>
     <button type="button" id="status-sync" class="status-toggle"></button>
     <span id="status-mode"></span>
     <span id="status-count"></span>
@@ -166,6 +174,7 @@
           </span>
         </label>
       </section>
+
 
       <section class="settings-section" id="settings-updates" hidden>
         <h3>Updates</h3>

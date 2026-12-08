@@ -1,4 +1,4 @@
-/* Font settings: applied as CSS variables, persisted in localStorage, synced across windows. */
+/* Font and text width settings: applied as CSS variables, persisted in localStorage, synced across windows. */
 (() => {
   const STORAGE_KEY = 'markdowner.settings';
 
@@ -25,7 +25,12 @@
     codeFont: MONO,
     contentSize: 16,
     editorSize: 14,
+    textWidth: 720,
   };
+  // Text column width in px; the top of the range means the full window width.
+  const WIDTH = { min: 480, max: 1500, step: 20 };
+  const widthLabel = (v) => (v >= WIDTH.max ? 'Voll' : `${v} px`);
+
 
   const CSS_VARS = {
     contentFont: ['--content-font', (v) => v],
@@ -33,6 +38,7 @@
     codeFont: ['--code-font', (v) => v],
     contentSize: ['--content-size', (v) => `${v}px`],
     editorSize: ['--editor-size', (v) => `${v}px`],
+    textWidth: ['--text-width', (v) => (v >= WIDTH.max ? '100000px' : `${v}px`)],
   };
 
   let settings = load();
@@ -56,7 +62,40 @@
     for (const [key, [prop, fmt]] of Object.entries(CSS_VARS)) {
       root.setProperty(prop, fmt(settings[key]));
     }
+    syncWidthControl();
   }
+
+  // ---------- text width (status bar) ----------
+  const widthRange = document.getElementById('status-width-range');
+  const widthValue = document.getElementById('status-width-value');
+  function syncWidthControl() {
+    const v = Math.max(WIDTH.min, Math.min(WIDTH.max, Number(settings.textWidth) || DEFAULTS.textWidth));
+    widthRange.value = v;
+    widthValue.textContent = v >= WIDTH.max ? 'Voll' : String(v);
+    widthRange.setAttribute('aria-valuetext', widthLabel(v));
+  }
+  function setTextWidth(v) {
+    settings.textWidth = Math.max(WIDTH.min, Math.min(WIDTH.max, Math.round(v / WIDTH.step) * WIDTH.step));
+    apply();
+    save();
+  }
+  widthRange.addEventListener('input', () => setTextWidth(Number(widthRange.value)));
+  // Back to the editor after a drag, with the cursor where it was.
+  widthRange.addEventListener('change', () => {
+    const view = window.app && window.app.getActiveView();
+    if (view) view.focus(); else widthRange.blur();
+  });
+  widthValue.addEventListener('dblclick', () => setTextWidth(DEFAULTS.textWidth));
+  // Scrolling over the control: one step per 30 px of scroll, so a trackpad stays controllable.
+  let wheelRest = 0;
+  document.getElementById('status-width').addEventListener('wheel', (e) => {
+    e.preventDefault();
+    wheelRest += Math.abs(e.deltaY) >= Math.abs(e.deltaX) ? -e.deltaY : e.deltaX;
+    const steps = Math.trunc(wheelRest / 30);
+    if (!steps) return;
+    wheelRest -= steps * 30;
+    setTextWidth(Math.min(WIDTH.max, Number(settings.textWidth)) + steps * WIDTH.step);
+  }, { passive: false });
 
   function familyStack(family, isCode) {
     const quoted = `"${family.replace(/"/g, '')}"`;
@@ -163,7 +202,7 @@
   });
 
   document.getElementById('settings-reset').addEventListener('click', () => {
-    settings = { ...DEFAULTS };
+    settings = { ...DEFAULTS, textWidth: settings.textWidth }; // the width lives in the status bar
     apply();
     save();
     syncControls();
@@ -183,6 +222,16 @@
   });
 
   document.getElementById('btn-settings').addEventListener('click', open);
+
+  // Darstellung → Text breiter / schmaler
+  function stepWidth(dir) {
+    const w = Math.min(WIDTH.max, Number(settings.textWidth) || DEFAULTS.textWidth);
+    setTextWidth(w + dir * 4 * WIDTH.step);
+  }
+  window.api.onCommand((cmd) => {
+    if (cmd === 'text-wider') stepWidth(1);
+    else if (cmd === 'text-narrower') stepWidth(-1);
+  });
 
   apply();
   window.markdownerSettings = { open };

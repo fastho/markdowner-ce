@@ -190,6 +190,65 @@
     renderDir(root, filesTree, 0);
   }
 
+  // ---------- new file ----------
+  // "+" asks for a name in a field above the tree; the file is created in the shown folder
+  // (or a subfolder: "notizen/idee") and opened.
+  let newFileRow = null;
+  function closeNewFile() {
+    if (newFileRow) newFileRow.remove();
+    newFileRow = null;
+  }
+  async function startNewFile() {
+    if (!visible) { panel = 'files'; setVisible(true); } else if (panel !== 'files') showPanel('files');
+    let root = currentRoot();
+    if (!root) {
+      root = await api.chooseFolder();
+      if (!root) return;
+      chosenRoot = root;
+      renderFiles();
+    }
+    if (newFileRow) { newFileRow.querySelector('input').select(); return; }
+    newFileRow = document.createElement('form');
+    newFileRow.className = 'file-new';
+    newFileRow.innerHTML = '<input type="text" spellcheck="false" aria-label="Name der neuen Datei" placeholder="Name der neuen Datei" /><p class="file-new-error" hidden></p>';
+    const input = newFileRow.querySelector('input');
+    const error = newFileRow.querySelector('.file-new-error');
+    input.value = 'Unbenannt.md';
+    filesTree.before(newFileRow);
+    input.focus();
+    input.setSelectionRange(0, input.value.length - 3);
+    let busy = false;
+    newFileRow.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      if (busy || !input.value.trim()) return;
+      busy = true;
+      try {
+        const file = await api.createFile(root, input.value);
+        closeNewFile();
+        // Keep showing this folder, even when the new file lies in a subfolder.
+        chosenRoot = root;
+        // Show the folders on the way to the new file.
+        for (let d = dirname(file); d.length > root.length; d = dirname(d)) expanded.add(d);
+        renderFiles();
+        app.openPath(file, { replace: true });
+      } catch (err) {
+        error.textContent = String(err.message || err).replace(/^Error invoking remote method '[^']+': (Error: )?/, '');
+        error.hidden = false;
+        input.focus();
+      } finally {
+        busy = false;
+      }
+    });
+    input.addEventListener('input', () => { error.hidden = true; });
+    input.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closeNewFile(); }
+    });
+    input.addEventListener('blur', () => {
+      // Leave the field open while it shows an error; otherwise clicking elsewhere cancels.
+      setTimeout(() => { if (newFileRow && !busy && error.hidden && !newFileRow.contains(document.activeElement)) closeNewFile(); }, 150);
+    });
+  }
+
   // ---------- wiring ----------
   sidebar.querySelectorAll('.sidebar-tabs button').forEach((b) => {
     b.addEventListener('click', () => showPanel(b.dataset.panel));
@@ -200,9 +259,11 @@
     if (!dir) return;
     chosenRoot = dir;
     expanded.clear();
+    closeNewFile();
     renderFiles();
   });
   $('files-refresh').addEventListener('click', renderFiles);
+  $('files-new').addEventListener('click', startNewFile);
 
   let outlineTimer = null;
   app.on('change', () => {
@@ -218,7 +279,7 @@
     else if (cmd === 'sidebar') {
       if (visible && panel === arg) setVisible(false);
       else { panel = arg; setVisible(true); }
-    }
+    } else if (cmd === 'new-file-here') startNewFile();
   });
   document.addEventListener('selectionchange', onUserActivity);
   $('viewer').addEventListener('scroll', onUserActivity, { passive: true });

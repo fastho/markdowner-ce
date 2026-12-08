@@ -17,6 +17,7 @@
   --editor-font: var(--sans);
   --code-font: var(--mono);
   --content-size: 16px;
+  --text-width: 720px;
   --editor-size: 14px;
   color-scheme: light;
 }
@@ -202,6 +203,32 @@ body {
 .status-toggle:hover { background: var(--accent-soft); }
 .status-toggle:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 
+/* Text width (settings.js): not in Split, where both halves fill their space. */
+.status-width { display: inline-flex; align-items: center; gap: 5px; }
+.mode-split .status-width { display: none; }
+.status-width svg { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; }
+.status-width input {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 84px;
+  height: 3px;
+  margin: 0;
+  border-radius: 2px;
+  background: var(--border);
+  outline: none;
+}
+.status-width input::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  background: var(--muted);
+  border: 0;
+}
+.status-width:hover input::-webkit-slider-thumb,
+.status-width input:focus-visible::-webkit-slider-thumb { background: var(--accent); }
+.status-width output { min-width: 26px; font-variant-numeric: tabular-nums; }
+
 /* Whole-document spell check (spelling.js) */
 ::highlight(md-spelling) {
   text-decoration: underline wavy #e5484d;
@@ -279,8 +306,9 @@ body {
 .mode-raw .toastui-editor-md-container .toastui-editor .ProseMirror {
   padding: 28px 32px 40vh;
 }
+/* --text-width (Einstellungen → Textbreite) is the width of the text itself, padding aside. */
 .mode-raw .toastui-editor-md-container .ProseMirror {
-  max-width: 860px;
+  max-width: calc(var(--text-width) + 64px);
   margin: 0 auto;
 }
 
@@ -317,7 +345,7 @@ body {
 .toastui-editor-contents blockquote { border-left-color: var(--accent); }
 
 .toastui-editor-ww-container .toastui-editor-contents {
-  max-width: 780px;
+  max-width: calc(var(--text-width) + 72px);
   margin: 0 auto;
   padding: 32px 36px 40vh;
 }
@@ -329,7 +357,7 @@ body {
   outline: none;
 }
 .viewer-inner {
-  max-width: 760px;
+  max-width: calc(var(--text-width) + 80px);
   margin: 0 auto;
   padding: 48px 40px 30vh;
 }
@@ -579,6 +607,20 @@ body {
 }
 .file-item.is-dir[aria-expanded="true"] .file-icon { transform: rotate(90deg); }
 .file-children[hidden] { display: none; }
+.file-new { padding: 2px 8px 4px; }
+.file-new input {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 4px 7px;
+  border: 1px solid var(--accent);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--text);
+  font: 13px var(--sans);
+  outline: none;
+}
+.file-new-error { margin: 4px 2px 0; color: #e5484d; font-size: 11.5px; line-height: 1.4; }
+.file-new-error[hidden] { display: none; }
 
 /* ---------- search bar ---------- */
 .searchbar {

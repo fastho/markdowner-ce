@@ -145,6 +145,7 @@ Die Seitenleiste (⌃⌘S oder das Symbol ganz links oben) hat zwei Bereiche:
 
 - **Gliederung** (⇧⌘O) listet alle Überschriften. Ein Klick springt zur Stelle. Farbig hervorgehoben ist der Abschnitt, in dem die Schreibmarke steht – im Split-Modus die des Quelltexts links, im Lesemodus der Abschnitt oben im Fenster. Nach einem Klick bleibt die angeklickte Überschrift markiert, bis du scrollst oder die Schreibmarke bewegst.
 - **Dateien** (⇧⌘D) zeigt die Markdown-Dateien im Ordner des Dokuments, mit aufklappbaren Unterordnern. Über das Ordner-Symbol wählst du einen anderen Ordner. Ein Klick auf eine Datei öffnet sie im selben Fenster, wenn dort nichts ungespeichert ist – sonst in einem neuen.
+- **Neue Datei:** Das **+** im Dateien-Tab (oder *Ablage → Neue Datei im Ordner …*, ⌥⌘N) fragt nach einem Namen und legt die Datei im angezeigten Ordner an; „.md“ wird ergänzt. Mit Schrägstrich landet sie in einem Unterordner („notizen/idee“), der bei Bedarf entsteht. Vorhandene Dateien werden nie überschrieben. Die neue Datei öffnet sich sofort; esc bricht ab.
 
 Die Breite der Seitenleiste änderst du, indem du ihren rechten Rand ziehst. Ein Doppelklick auf den Rand stellt die ursprüngliche Breite wieder her.
 
@@ -187,6 +188,10 @@ Markdowner bringt eine Quick-Look-Vorschau mit: Markdown-Datei im Finder auswäh
 
 Die Vorschau steht bereit, sobald Markdowner einmal gestartet wurde. Sie liest nur das Dokument selbst, nichts daneben und nichts aus dem Internet. Deshalb zeigt sie statt Bildern einen Platzhalter mit dem Bildnamen, und Mermaid-Diagramme erscheinen als Quelltext.
 
+## Textbreite
+
+Der Regler mit dem Doppelpfeil unten in der Statusleiste legt fest, wie breit die Textspalte in Raw, Gerendert und Lesen höchstens wird – du siehst die Änderung sofort, während du schreibst. Ganz rechts („Voll“) nutzt der Text die ganze Fensterbreite. Auch das Scrollrad über dem Regler und *Darstellung → Text breiter / Text schmaler* (⌥⌘+ / ⌥⌘−) ändern die Breite; ein Doppelklick auf die Zahl stellt den Standard (720) wieder her. Im Split-Modus füllen beide Hälften ihren Platz, dort ist der Regler ausgeblendet. Die Breite gilt für alle Fenster und bleibt gespeichert.
+
 ## Einstellungen
 
 Unter **Markdowner → Einstellungen** (⌘,) oder über das Regler-Symbol oben links stellst du Schriftart und Schriftgröße ein – getrennt für die gestaltete Ansicht, den Raw-Editor und Code. Zur Auswahl stehen Voreinstellungen und alle auf deinem Mac installierten Schriften. Änderungen wirken sofort in allen Fenstern; **Zurücksetzen** stellt die Standardwerte wieder her.
@@ -220,6 +225,7 @@ Markdowner Community Edition ist freie Software unter der GNU General Public Lic
 | Kürzel | Funktion |
 | --- | --- |
 | ⌘N | Neues Dokument |
+| ⌥⌘N | Neue Datei im Ordner (Dateien-Tab) |
 | ⌘O | Öffnen |
 | ⌘S / ⇧⌘S | Speichern / Speichern unter |
 | ⌘E / ⇧⌘E | Als HTML / als PDF exportieren |
@@ -237,6 +243,7 @@ Markdowner Community Edition ist freie Software unter der GNU General Public Lic
 | Tab / ⇧Tab | Liste ein-/ausrücken · Tabelle: nächste/vorige Zelle, neue Zeile |
 | ⌘-Klick | Link folgen (in den Bearbeitungsmodi) |
 | ⌘+ / ⌘– / ⌘0 | Vergrößern / verkleinern / Originalgröße |
+| ⌥⌘+ / ⌥⌘– | Text breiter / schmaler |
 | ⌘, | Einstellungen |
 | ⌘? | Diese Hilfe |
 

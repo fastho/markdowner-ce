@@ -41,6 +41,7 @@ contextBridge.exposeInMainWorld('api', {
   print: (args) => ipcRenderer.invoke('print', args),
   saveImage: (args) => ipcRenderer.invoke('save-image', args),
   listDir: (dir) => ipcRenderer.invoke('list-dir', dir),
+  createFile: (dir, name) => ipcRenderer.invoke('create-file', dir, name),
   chooseFolder: () => ipcRenderer.invoke('choose-folder'),
   chooseMarkdownFile: (defaultDir) => ipcRenderer.invoke('choose-markdown-file', defaultDir),
   getAppShortcuts: () => ipcRenderer.invoke('app-shortcuts'),
