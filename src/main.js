@@ -1,4 +1,4 @@
-const { app, BrowserWindow, Menu, dialog, ipcMain, shell, session } = require('electron');
+const { app, BrowserWindow, Menu, dialog, ipcMain, shell, session, screen } = require('electron');
 const path = require('path');
 const fs = require('fs/promises');
 const fsSync = require('fs');
@@ -20,25 +20,44 @@ const MD_FILTERS = [
   { name: 'Alle Dateien', extensions: ['*'] },
 ];
 
-/** Per-window state reported by the renderer: { path, dirty, empty } (path: see windowDocs) */
+/** Per-window state reported by the renderer: { docs: [{ id, dirty, name }], active, help, dirty } */
 const windowState = new Map();
 
 // ---------- trusted file access ----------
 // The page shows untrusted documents, so the main process never takes a file path from it
-// at face value: it remembers itself which document each window has open (set only when
-// main opened it, saved it via a dialog or restored its own draft) and which folders the
-// window may list (the document's folder and folders picked in a dialog).
-const windowDocs = new Map(); // window id -> absolute path | null
+// at face value. A window holds several documents (the list in its sidebar); main gives
+// each one an id and remembers its path itself (set only when main opened the file, saved
+// it via a dialog or restored its own draft). The page names documents only by these ids.
+// Main also keeps the folders each window may list (the documents' folders and folders
+// picked in a dialog).
+const windowDocs = new Map(); // window id -> Map(document id -> absolute path | null)
 const allowedRoots = new Map(); // window id -> Set of absolute folders
+let nextDocId = 1;
 
 function allowRoot(win, dir) {
   if (!allowedRoots.has(win.id)) allowedRoots.set(win.id, new Set());
   allowedRoots.get(win.id).add(path.resolve(dir));
 }
 
-function setWindowDoc(win, filePath) {
-  windowDocs.set(win.id, filePath ? path.resolve(filePath) : null);
+function docsOf(win) {
+  if (!windowDocs.has(win.id)) windowDocs.set(win.id, new Map());
+  return windowDocs.get(win.id);
+}
+
+/** Registers (or updates) a document of a window and watches its file. */
+function setDocPath(win, docId, filePath) {
+  docsOf(win).set(docId, filePath ? path.resolve(filePath) : null);
   if (filePath) allowRoot(win, path.dirname(filePath));
+  watchDocs(win);
+}
+
+/** The window and document id that show a file, if any. */
+function findDoc(filePath) {
+  for (const w of BrowserWindow.getAllWindows()) {
+    if (w.isDestroyed()) continue;
+    for (const [docId, p] of docsOf(w)) if (p === filePath) return { win: w, docId };
+  }
+  return null;
 }
 
 function isAllowedDir(win, dir) {
@@ -58,7 +77,7 @@ function isOpenableFile(filePath) {
     return false;
   }
 }
-/** Per-window file watcher: { path, watcher, timer } */
+/** Per-window file watchers: window id -> Map(path -> { watcher, timer }) */
 const watchers = new Map();
 const pendingOpen = [];
 
@@ -77,7 +96,47 @@ async function writeDraft(winId, draft) {
   await fs.writeFile(file, JSON.stringify({ ...draft, savedAt: Date.now() }), 'utf8');
 }
 
-/** Drafts left behind by a previous run that ended without closing its windows (crash, kill). */
+// ---------- keep the documents over a quit (like Sublime's "hot exit") ----------
+// Quitting does not ask about unsaved documents: each window writes its documents one last
+// time (with its position) and the drafts stay; the next start opens the windows again with
+// all their documents – untitled ones and files with changes keep their unsaved text.
+// Closing a single window or document still asks.
+let keepDrafts = false; // set once the drafts of a quit are written
+let quitPrepared = false;
+const flushWaiters = new Map(); // window id -> resolve
+
+/** Asks a window for its current draft and waits until it is written (at most 2 s). */
+function flushDraft(win) {
+  return new Promise((resolve) => {
+    const done = () => { clearTimeout(timer); flushWaiters.delete(win.id); resolve(); };
+    const timer = setTimeout(done, 2000);
+    flushWaiters.set(win.id, done);
+    win.webContents.send('command', 'flush-draft');
+  });
+}
+
+app.on('before-quit', (e) => {
+  if (quitPrepared) return;
+  quitPrepared = true;
+  keepDrafts = true;
+  const wins = BrowserWindow.getAllWindows().filter((w) => !w.isDestroyed());
+  if (!wins.length) return;
+  e.preventDefault();
+  // Every window writes its documents (unsaved ones with their text); the help is not kept.
+  Promise.all(wins.map((w) => (isBuiltinWin(w) ? writeDraft(w.id, null).catch(() => {}) : flushDraft(w))))
+    .then(() => app.quit());
+});
+
+/** A saved window position, if it still lies on a connected display. */
+function visibleBounds(b) {
+  if (!b || ![b.x, b.y, b.width, b.height].every(Number.isFinite)) return null;
+  const onScreen = screen.getAllDisplays().some(({ workArea: a }) => (
+    b.x < a.x + a.width - 80 && b.x + b.width > a.x + 80 && b.y >= a.y - 10 && b.y < a.y + a.height - 80
+  ));
+  return onScreen ? { x: Math.round(b.x), y: Math.round(b.y), width: Math.max(560, Math.round(b.width)), height: Math.max(380, Math.round(b.height)) } : null;
+}
+
+/** Drafts left behind by a previous run: kept on quit, or left by a crash. */
 async function takeOrphanedDrafts() {
   let files = [];
   try {
@@ -223,9 +282,11 @@ async function showContextMenu(win, params) {
 
 // ---------- windows ----------
 function createWindow(filePath, { restore, help, anchor } = {}) {
+  const bounds = restore ? visibleBounds(restore.bounds) : null;
   const win = new BrowserWindow({
     width: 1180,
     height: 800,
+    ...(bounds || {}),
     minWidth: 560,
     minHeight: 380,
     title: 'Markdowner',
@@ -240,30 +301,33 @@ function createWindow(filePath, { restore, help, anchor } = {}) {
     },
   });
 
-  windowState.set(win.id, { path: null, dirty: false, empty: true });
+  windowState.set(win.id, { docs: [], active: null, help: !!help, dirty: false });
+  // Messages to the page must wait until it listens; restoring finishes later still.
+  win.loaded = new Promise((resolve) => win.webContents.once('did-finish-load', resolve));
+  let restored;
+  win.restored = new Promise((resolve) => { restored = resolve; });
   win.loadFile(path.join(__dirname, 'renderer', 'index.html'));
 
   win.once('ready-to-show', () => win.show());
   win.webContents.once('did-finish-load', async () => {
     if (restore) {
-      let diskContent = null;
-      if (restore.path) {
-        try { diskContent = await fs.readFile(restore.path, 'utf8'); } catch { /* gone */ }
-      }
-      setWindowDoc(win, restore.path || null);
-      win.webContents.send('restore-draft', { ...restore, diskContent });
+      await restoreWindow(win, restore);
     } else if (help) {
-      setWindowDoc(win, null);
       try {
         const doc = BUILTIN_DOCS[help] || BUILTIN_DOCS.help;
         const content = await fs.readFile(path.join(HELP_DIR, doc.file), 'utf8');
-        win.webContents.send('file-opened', { path: null, content, help: true, helpTitle: doc.title, baseDir: HELP_DIR });
+        const docId = nextDocId++;
+        setDocPath(win, docId, null);
+        win.webContents.send('file-opened', { docId, path: null, content, help: true, helpTitle: doc.title, baseDir: HELP_DIR });
       } catch (err) {
         dialog.showErrorBox('Hilfe konnte nicht geöffnet werden', err.message);
       }
     } else if (filePath) {
-      openFileInWindow(win, filePath, anchor);
+      await openFileInWindow(win, filePath, anchor);
+    } else {
+      newDoc(win);
     }
+    restored();
   });
 
   // Links in the document must never navigate the app window.
@@ -279,25 +343,26 @@ function createWindow(filePath, { restore, help, anchor } = {}) {
 
   win.on('focus', () => {
     // Catch changes a watcher may have missed (network drives, sleep).
-    const w = watchers.get(win.id);
-    if (w) checkFile(win, w.path);
+    const map = watchers.get(win.id);
+    if (map) for (const p of map.keys()) checkFile(win, p);
   });
 
   win.on('close', (e) => {
     const state = windowState.get(win.id);
-    if (!state || !state.dirty) return;
+    if (!state || !state.dirty || keepDrafts) return; // on quit the drafts stay (see before-quit)
     e.preventDefault();
-    const name = state.path ? path.basename(state.path) : 'Unbenannt';
+    const dirty = state.docs.filter((d) => d.dirty);
+    const one = dirty.length <= 1;
     const choice = dialog.showMessageBoxSync(win, {
       type: 'warning',
-      buttons: ['Speichern', 'Nicht speichern', 'Abbrechen'],
+      buttons: [one ? 'Speichern' : 'Alle speichern', 'Nicht speichern', 'Abbrechen'],
       defaultId: 0,
       cancelId: 2,
-      message: `Änderungen an „${name}“ speichern?`,
-      detail: 'Ungespeicherte Änderungen gehen sonst verloren.',
+      message: one ? `Änderungen an „${dirty[0] ? dirty[0].name : 'Unbenannt'}“ speichern?` : `${dirty.length} Dokumente haben ungespeicherte Änderungen. Speichern?`,
+      detail: `${one ? '' : `${dirty.map((d) => `• ${d.name}`).join('\n')}\n\n`}Ungespeicherte Änderungen gehen sonst verloren.`,
     });
     if (choice === 0) {
-      win.webContents.send('command', 'save-and-close');
+      win.webContents.send('command', 'save-all-and-close');
     } else if (choice === 1) {
       state.dirty = false;
       win.destroy();
@@ -308,52 +373,104 @@ function createWindow(filePath, { restore, help, anchor } = {}) {
   win.on('closed', () => {
     windowState.delete(id);
     windowDocs.delete(id);
+    flushWaiters.delete(id);
     allowedRoots.delete(id);
     unwatch(id);
-    writeDraft(id, null).catch(() => {});
+    if (!keepDrafts) writeDraft(id, null).catch(() => {});
   });
   return win;
 }
 
+/** Adds a file to a window's documents and shows it there. */
 async function openFileInWindow(win, filePath, anchor = null) {
+  await win.loaded;
+  if (win.isDestroyed()) return;
   try {
     const content = await fs.readFile(filePath, 'utf8');
-    setWindowDoc(win, filePath);
-    win.webContents.send('file-opened', { path: filePath, content, anchor });
+    const docId = nextDocId++;
+    setDocPath(win, docId, filePath);
+    win.webContents.send('file-opened', { docId, path: filePath, content, anchor });
     app.addRecentDocument(filePath);
   } catch (err) {
     dialog.showErrorBox('Datei konnte nicht geöffnet werden', `${filePath}\n\n${err.message}`);
   }
 }
 
+/** A new, untitled document in a window. */
+async function newDoc(win) {
+  await win.loaded;
+  if (win.isDestroyed()) return;
+  const docId = nextDocId++;
+  setDocPath(win, docId, null);
+  win.webContents.send('file-opened', { docId, path: null, content: '' });
+}
+
+const isBuiltinWin = (w) => [...builtinWins.values()].includes(w) || !!(windowState.get(w.id) || {}).help;
+/** The window new documents go to: the given or focused one, else any – never the help. */
+function targetWindow(preferred) {
+  return [preferred, BrowserWindow.getFocusedWindow(), ...BrowserWindow.getAllWindows()]
+    .find((w) => w && !w.isDestroyed() && !isBuiltinWin(w)) || null;
+}
+
+/** "Neu": a new document in the window in front (a new window when there is none). */
+function newDocument(preferred) {
+  const win = targetWindow(preferred);
+  if (win) { newDoc(win); win.focus(); } else createWindow();
+}
+
 /**
- * Open a file. Focuses a window that already shows it; otherwise reuses the given/focused
- * window when it may be replaced (clean, and either `replace` or an untouched empty document).
+ * Open a file. Shows it where it is already open; otherwise adds it to the documents of the
+ * given or focused window (a new window only when there is none).
  */
-function openPath(filePath, { replace = false, fromWin = null, anchor = null } = {}) {
+function openPath(filePath, { fromWin = null, anchor = null } = {}) {
   if (!isOpenableFile(filePath)) {
     dialog.showErrorBox('Datei kann nicht geöffnet werden', `${filePath}\n\nMarkdowner öffnet nur vorhandene Markdown- und Textdateien.`);
     return;
   }
   filePath = path.resolve(filePath);
   if (typeof anchor !== 'string') anchor = null;
-  for (const w of BrowserWindow.getAllWindows()) {
-    const s = windowState.get(w.id);
-    if (s && s.path === filePath) {
-      w.focus();
-      if (anchor) w.webContents.send('reveal-anchor', anchor);
-      return;
-    }
+  const found = findDoc(filePath);
+  if (found) {
+    if (found.win.isMinimized()) found.win.restore();
+    found.win.focus();
+    found.win.webContents.send('activate-doc', { docId: found.docId, anchor });
+    return;
   }
-  const win = fromWin || BrowserWindow.getFocusedWindow() || BrowserWindow.getAllWindows()[0];
-  const state = win && windowState.get(win.id);
-  const reusable = state && !state.dirty && (replace || (!state.path && state.empty));
-  if (win && reusable) {
+  const win = targetWindow(fromWin);
+  if (win) {
     openFileInWindow(win, filePath, anchor);
     win.focus();
   } else {
     createWindow(filePath, { anchor });
   }
+}
+
+/**
+ * Brings back a window from its draft file: its documents (unsaved ones with their text,
+ * saved ones read from disk again) and which one was in front. Drafts of version 0.10 and
+ * older hold a single document.
+ */
+async function restoreWindow(win, session) {
+  const entries = Array.isArray(session.docs) ? session.docs
+    : [{ path: session.path || null, content: session.content, dirty: true }];
+  const activeIndex = Array.isArray(session.docs) ? session.active : 0;
+  const docs = [];
+  let active = null;
+  for (const [i, d] of entries.entries()) {
+    if (!d || (d.path != null && typeof d.path !== 'string')) continue;
+    let diskContent = null;
+    if (d.path) {
+      try { diskContent = await fs.readFile(d.path, 'utf8'); } catch { /* gone */ }
+    }
+    const dirty = !!d.dirty && typeof d.content === 'string';
+    if (!dirty && diskContent === null) continue; // a saved file that is gone
+    const docId = nextDocId++;
+    setDocPath(win, docId, d.path || null);
+    docs.push({ docId, path: d.path || null, content: dirty ? d.content : diskContent, diskContent, dirty });
+    if (i === activeIndex) active = docId;
+  }
+  if (!docs.length) { await newDoc(win); return; }
+  win.webContents.send('restore-docs', { docs, active, quit: !!session.quit, savedAt: session.savedAt });
 }
 
 async function showOpenDialog() {
@@ -366,21 +483,21 @@ async function showOpenDialog() {
 }
 
 // ---------- watching the open file for external changes ----------
+function closeWatch(entry) {
+  clearTimeout(entry.timer);
+  try { entry.watcher.close(); } catch { /* ignore */ }
+}
+
 function unwatch(winId) {
-  const w = watchers.get(winId);
-  if (!w) return;
-  clearTimeout(w.timer);
-  try { w.watcher.close(); } catch { /* ignore */ }
+  const map = watchers.get(winId);
+  if (!map) return;
+  map.forEach(closeWatch);
   watchers.delete(winId);
 }
 
-function watchFile(win, filePath) {
-  const current = watchers.get(win.id);
-  if (current && current.path === filePath) return;
-  unwatch(win.id);
-  if (!filePath) return;
+function startWatch(win, filePath) {
   const name = path.basename(filePath);
-  const entry = { path: filePath, watcher: null, timer: null };
+  const entry = { watcher: null, timer: null };
   try {
     // Watch the folder, not the file: editors often save by writing a temp file and renaming it.
     entry.watcher = fsSync.watch(path.dirname(filePath), (_evt, changed) => {
@@ -389,9 +506,23 @@ function watchFile(win, filePath) {
       entry.timer = setTimeout(() => checkFile(win, filePath), 250);
     });
   } catch {
-    return;
+    return null;
   }
-  watchers.set(win.id, entry);
+  return entry;
+}
+
+/** Watches exactly the files of a window's documents. */
+function watchDocs(win) {
+  if (win.isDestroyed()) return;
+  const wanted = new Set([...docsOf(win).values()].filter(Boolean));
+  if (!watchers.has(win.id)) watchers.set(win.id, new Map());
+  const map = watchers.get(win.id);
+  for (const [p, entry] of map) if (!wanted.has(p)) { closeWatch(entry); map.delete(p); }
+  for (const p of wanted) {
+    if (map.has(p)) continue;
+    const entry = startWatch(win, p);
+    if (entry) map.set(p, entry);
+  }
 }
 
 async function checkFile(win, filePath) {
@@ -452,7 +583,8 @@ function buildMenu() {
     {
       label: 'Ablage',
       submenu: [
-        { label: 'Neu', accelerator: 'CmdOrCtrl+N', click: () => createWindow() },
+        { label: 'Neu', accelerator: 'CmdOrCtrl+N', click: (_item, win) => newDocument(win) },
+        { label: 'Neues Fenster', accelerator: 'CmdOrCtrl+Shift+N', click: () => createWindow() },
         { label: 'Neue Datei im Ordner …', accelerator: 'CmdOrCtrl+Alt+N', click: (_item, win) => sendCommand('new-file-here', undefined, win) },
         { label: 'Öffnen …', accelerator: 'CmdOrCtrl+O', click: showOpenDialog },
         ...(isMac ? [{ role: 'recentDocuments', label: 'Zuletzt benutzt', submenu: [{ role: 'clearRecentDocuments', label: 'Liste löschen' }] }] : []),
@@ -465,7 +597,11 @@ function buildMenu() {
         { label: 'Drucken …', accelerator: 'CmdOrCtrl+P', click: (_item, win) => sendCommand('print', undefined, win) },
         { type: 'separator' },
         ...(isMac ? [] : [settingsItem, { type: 'separator' }]),
-        isMac ? { role: 'close', label: 'Fenster schließen' } : { role: 'quit', label: 'Beenden' },
+        { label: 'Dokument schließen', accelerator: 'CmdOrCtrl+W', click: (_item, win) => {
+          if (win && isBuiltinWin(win)) win.close(); else sendCommand('close-doc', undefined, win);
+        } },
+        { label: 'Fenster schließen', accelerator: 'CmdOrCtrl+Shift+W', click: (_item, win) => win && win.close() },
+        ...(isMac ? [] : [{ type: 'separator' }, { role: 'quit', label: 'Beenden' }]),
       ],
     },
     {
@@ -506,6 +642,8 @@ function buildMenu() {
         { label: 'Seitenleiste ein/aus', accelerator: isMac ? 'Ctrl+Cmd+S' : 'Ctrl+Shift+B', click: (_item, win) => sendCommand('toggle-sidebar', undefined, win) },
         { label: 'Gliederung', accelerator: 'CmdOrCtrl+Shift+O', click: (_item, win) => sendCommand('sidebar', 'outline', win) },
         { label: 'Dateien', accelerator: 'CmdOrCtrl+Shift+D', click: (_item, win) => sendCommand('sidebar', 'files', win) },
+        { label: 'Nächstes Dokument', accelerator: 'Ctrl+Tab', click: (_item, win) => sendCommand('next-doc', 1, win) },
+        { label: 'Vorheriges Dokument', accelerator: 'Ctrl+Shift+Tab', click: (_item, win) => sendCommand('next-doc', -1, win) },
         { label: 'Formatierungsleiste ein/aus', accelerator: 'CmdOrCtrl+Shift+T', click: (_item, win) => sendCommand('toggle-toolbar', undefined, win) },
         { label: 'Split: Scrollen koppeln ein/aus', click: (_item, win) => sendCommand('toggle-scroll-sync', undefined, win) },
         { type: 'separator' },
@@ -537,13 +675,13 @@ function buildMenu() {
 // ---------- IPC ----------
 const winOf = (e) => BrowserWindow.fromWebContents(e.sender);
 
-ipcMain.handle('save-file', async (e, { path: filePath, content, saveAs, defaultName }) => {
+ipcMain.handle('save-file', async (e, { docId, content, saveAs, defaultName }) => {
   const win = winOf(e);
-  if (!win || typeof content !== 'string') return null;
-  // Write without asking only to the document this window opened; any other path goes
-  // through the save dialog, so a page can never pick an arbitrary file to overwrite.
-  const known = windowDocs.get(win.id) || null;
-  let target = !saveAs && known && typeof filePath === 'string' && path.resolve(filePath) === known ? known : null;
+  if (!win || typeof content !== 'string' || !docsOf(win).has(docId)) return null;
+  // Write without asking only to the file main itself recorded for this document; anything
+  // else goes through the save dialog, so a page can never pick a file to overwrite.
+  const known = docsOf(win).get(docId);
+  let target = !saveAs && known ? known : null;
   if (!target) {
     const suggested = typeof defaultName === 'string' ? path.basename(defaultName) : 'Unbenannt.md';
     const result = await dialog.showSaveDialog(win, {
@@ -554,7 +692,7 @@ ipcMain.handle('save-file', async (e, { path: filePath, content, saveAs, default
     target = result.filePath;
   }
   await fs.writeFile(target, content, 'utf8');
-  setWindowDoc(win, target);
+  setDocPath(win, docId, target);
   app.addRecentDocument(target);
   return target;
 });
@@ -606,10 +744,10 @@ const IMAGE_EXT = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/gif': 'gif',
 const IMAGE_EXTENSIONS = new Set(['png', 'jpg', 'jpeg', 'gif', 'webp', 'svg', 'avif', 'bmp', 'tif', 'tiff', 'heic']);
 const MAX_IMAGE_BYTES = 50 * 1024 * 1024;
 
-ipcMain.handle('save-image', async (e, { name, type, data }) => {
-  // The folder comes from the window's own document, never from the page.
+ipcMain.handle('save-image', async (e, { docId, name, type, data }) => {
+  // The folder comes from main's own record of the document, never from the page.
   const win = winOf(e);
-  const docPath = win && windowDocs.get(win.id);
+  const docPath = win && docsOf(win).get(docId);
   if (!docPath) throw new Error('Das Dokument ist noch nicht gespeichert.');
   if (!(data instanceof ArrayBuffer || ArrayBuffer.isView(data)) || data.byteLength > MAX_IMAGE_BYTES) {
     throw new Error('Ungültige oder zu große Bilddatei.');
@@ -744,40 +882,74 @@ ipcMain.handle('choose-folder', async (e) => {
   return result.filePaths[0];
 });
 
-ipcMain.on('state', (e, state) => {
+ipcMain.on('state', (e, report) => {
   const win = winOf(e);
-  if (!win) return;
+  if (!win || !report) return;
+  const docs = docsOf(win);
   const previous = windowState.get(win.id);
-  // The path is main's own record; whatever the page claims is ignored (it would otherwise
-  // let a page point the file watcher, and so a read, at any file).
-  const trustedPath = windowDocs.get(win.id) || null;
-  state = { dirty: !!state.dirty, empty: !!state.empty, help: !!state.help, title: typeof state.title === 'string' ? state.title.slice(0, 200) : undefined, path: trustedPath };
+  // Names are only shown (title, dialogs); paths stay main's own record.
+  const list = (Array.isArray(report.docs) ? report.docs : [])
+    .filter((d) => d && docs.has(d.id))
+    .map((d) => ({ id: d.id, dirty: !!d.dirty, name: typeof d.name === 'string' && d.name ? d.name.slice(0, 200) : 'Unbenannt' }));
+  const active = docs.has(report.active) ? report.active : null;
+  const state = { docs: list, active, help: !!report.help, dirty: list.some((d) => d.dirty) };
   windowState.set(win.id, state);
-  watchFile(win, trustedPath);
-  // The help window turned into a normal document (e.g. "Speichern unter", file from the sidebar).
+  // The help window turned into a normal document (e.g. "Speichern unter").
   // Only a change from help to non-help counts: before the help text arrives the window reports help: false.
   if (previous && previous.help && !state.help) {
     if (win === helpWin) helpWin = null;
     for (const [kind, w] of builtinWins) if (w === win) builtinWins.delete(kind);
   }
-  const name = state.title || (state.path ? path.basename(state.path) : 'Unbenannt');
-  win.setTitle(`${state.dirty ? '• ' : ''}${name} — Markdowner`);
+  const current = list.find((d) => d.id === active);
+  win.setTitle(`${current && current.dirty ? '• ' : ''}${current ? current.name : 'Markdowner'} — Markdowner`);
   if (isMac) {
     win.setDocumentEdited(state.dirty);
-    win.setRepresentedFilename(state.path || '');
+    win.setRepresentedFilename((active && docs.get(active)) || '');
   }
 });
 
-ipcMain.on('draft', (e, draft) => {
+ipcMain.on('draft', (e, session, flush) => {
   const win = winOf(e);
   if (!win) return;
-  // The path stored with a draft is the trusted one: a restored draft may later be saved
-  // without a dialog, so it must never point anywhere the page chose.
-  const safe = draft && typeof draft.content === 'string'
-    ? { content: draft.content, mode: typeof draft.mode === 'string' ? draft.mode : undefined, path: windowDocs.get(win.id) || null }
-    : null;
-  writeDraft(win.id, safe).catch(() => {});
+  // The window's documents for crash recovery and quitting: unsaved ones with their text,
+  // saved ones by path. Paths are main's own record – a restored document may later be
+  // saved without a dialog, so it must never point anywhere the page chose.
+  const docs = docsOf(win);
+  let record = null;
+  if (session && Array.isArray(session.docs)) {
+    const list = [];
+    let active = 0;
+    for (const d of session.docs) {
+      if (!d || !docs.has(d.id)) continue;
+      const p = docs.get(d.id);
+      if (typeof d.content === 'string') list.push({ path: p, content: d.content, dirty: true });
+      else if (p) list.push({ path: p, dirty: false });
+      else continue;
+      if (d.id === session.active) active = list.length - 1;
+    }
+    if (list.length) record = { docs: list, active };
+  }
+  // The last draft before a quit: restored quietly, in the same place.
+  if (record && flush) Object.assign(record, { quit: true, bounds: win.getNormalBounds() });
+  writeDraft(win.id, record).catch(() => {}).then(() => {
+    if (flush && flushWaiters.has(win.id)) flushWaiters.get(win.id)();
+  });
 });
+ipcMain.on('new-doc', (e) => newDocument(winOf(e)));
+ipcMain.on('doc-closed', (e, docId) => {
+  const win = winOf(e);
+  if (!win) return;
+  docsOf(win).delete(docId);
+  watchDocs(win);
+});
+ipcMain.handle('confirm-close', (e, name) => dialog.showMessageBoxSync(winOf(e), {
+  type: 'warning',
+  buttons: ['Speichern', 'Nicht speichern', 'Abbrechen'],
+  defaultId: 0,
+  cancelId: 2,
+  message: `Änderungen an „${String(name || 'Unbenannt').slice(0, 200)}“ speichern?`,
+  detail: 'Ungespeicherte Änderungen gehen sonst verloren.',
+}));
 
 ipcMain.on('open-path', (e, filePath, opts = {}) => openPath(filePath, { ...opts, fromWin: winOf(e) }));
 ipcMain.on('open-dialog', () => showOpenDialog());
@@ -835,10 +1007,12 @@ app.whenReady().then(async () => {
     if (fsSync.existsSync(devIcon)) app.dock.setIcon(devIcon);
   }
 
-  const drafts = await takeOrphanedDrafts();
-  drafts.forEach((d) => createWindow(null, { restore: d }));
-  const files = [...pendingOpen, ...argFiles].filter((f) => !drafts.some((d) => d.path === f));
-  files.forEach((f) => createWindow(f));
+  const drafts = (await takeOrphanedDrafts()).sort((a, b) => (a.savedAt || 0) - (b.savedAt || 0));
+  const restoredWins = drafts.map((d) => createWindow(null, { restore: d }));
+  await Promise.all(restoredWins.map((w) => w.restored));
+  // Files from the Finder or the command line join the restored windows (or open one).
+  const files = [...pendingOpen, ...argFiles];
+  files.forEach((f) => openPath(f));
 
   // First start ever: show the help (in front). It replaces the empty start window.
   const firstRun = await isFirstRun();

@@ -1,6 +1,6 @@
 /*
- * Sidebar with two panels: outline (headings of the document) and files
- * (Markdown files in the document's folder or a chosen folder).
+ * Sidebar: the window's open documents on top, below two panels – outline (headings of the
+ * document) and files (Markdown files in the document's folder or a chosen folder).
  */
 (() => {
   const app = window.app;
@@ -192,21 +192,17 @@
 
   // ---------- new file ----------
   // "+" asks for a name in a field above the tree; the file is created in the shown folder
-  // (or a subfolder: "notizen/idee") and opened.
+  // (or a subfolder: "notizen/idee") and opened. Without a folder it opens an untitled document.
   let newFileRow = null;
   function closeNewFile() {
     if (newFileRow) newFileRow.remove();
     newFileRow = null;
   }
   async function startNewFile() {
+    const root = currentRoot();
+    // No folder yet: a new untitled document, which gets its place when it is saved first.
+    if (!root) { app.newDoc(); return; }
     if (!visible) { panel = 'files'; setVisible(true); } else if (panel !== 'files') showPanel('files');
-    let root = currentRoot();
-    if (!root) {
-      root = await api.chooseFolder();
-      if (!root) return;
-      chosenRoot = root;
-      renderFiles();
-    }
     if (newFileRow) { newFileRow.querySelector('input').select(); return; }
     newFileRow = document.createElement('form');
     newFileRow.className = 'file-new';
@@ -248,6 +244,45 @@
       setTimeout(() => { if (newFileRow && !busy && error.hidden && !newFileRow.contains(document.activeElement)) closeNewFile(); }, 150);
     });
   }
+
+  // ---------- open documents ----------
+  // The documents of this window, in the order they were opened. A dot marks unsaved
+  // changes; × (shown on hover, or instead of the dot) closes, as does a middle click.
+  const docList = $('doc-list');
+  function renderDocs() {
+    docList.innerHTML = '';
+    for (const d of app.listDocs()) {
+      const row = document.createElement('div');
+      row.className = `doc-item${d.active ? ' active' : ''}${d.dirty ? ' dirty' : ''}`;
+      row.setAttribute('role', 'listitem');
+      const open = document.createElement('button');
+      open.type = 'button';
+      open.className = 'doc-open';
+      open.textContent = d.name;
+      open.title = d.path || (d.isHelp ? d.name : `${d.name} (nicht gespeichert)`);
+      if (d.active) open.setAttribute('aria-current', 'page');
+      open.addEventListener('click', () => app.activateDoc(d.id));
+      const close = document.createElement('button');
+      close.type = 'button';
+      close.className = 'doc-close';
+      close.title = d.dirty ? 'Ungespeichert – schließen' : 'Schließen (⌘W)';
+      close.setAttribute('aria-label', `${d.name} schließen`);
+      close.addEventListener('click', () => app.closeDoc(d.id));
+      row.addEventListener('auxclick', (e) => { if (e.button === 1) app.closeDoc(d.id); });
+      row.append(open, close);
+      docList.append(row);
+      if (d.active) requestAnimationFrame(() => row.scrollIntoView({ block: 'nearest' }));
+    }
+  }
+  let docsPending = false;
+  app.on('docs', () => {
+    if (docsPending) return;
+    docsPending = true;
+    requestAnimationFrame(() => { docsPending = false; renderDocs(); });
+  });
+  // A second document: show the list.
+  app.on('doc-added', () => { if (!visible) setVisible(true); });
+  $('doc-new').addEventListener('click', () => app.newDoc());
 
   // ---------- wiring ----------
   sidebar.querySelectorAll('.sidebar-tabs button').forEach((b) => {

@@ -40,6 +40,15 @@
   let rich = null; // right-hand WYSIWYG editor in split mode
   let viewer = null;
 
+  // ---------- documents of this window ----------
+  // A window holds several documents (listed in the sidebar). The one in front lives in the
+  // editor and in `state`; the others keep their text and state in their record. Ids come
+  // from the main process, which alone knows the documents' paths for saving.
+  const docs = []; // { id, path, isHelp, helpTitle, baseDir, content, baseline, dirty, scroll, pm, external, missing }
+  let activeId = null;
+  const DOC_FIELDS = ['path', 'isHelp', 'helpTitle', 'baseDir', 'baseline', 'dirty'];
+  const activeDoc = () => docs.find((d) => d.id === activeId) || null;
+
   /** Toolbar of one editor; the internal-link button needs to know its editor. */
   const toolbarFor = (getEditor) => [
     ['heading', 'bold', 'italic', 'strike'],
@@ -97,6 +106,35 @@
   }
   const normalize = (text) => text.replace(/\r\n/g, '\n');
 
+  /**
+   * The active document's text as it would be saved: untouched in WYSIWYG it keeps its
+   * source. `sync` first carries pending edits of the right half over (Split).
+   */
+  function currentContent({ sync = false } = {}) {
+    if (!editor) return '';
+    if (sync && rich) { clearTimeout(syncTimer); runSync(); }
+    if (editor.isWysiwygMode() && !state.wysiwygEdited && state.wysiwygSource !== null) return state.wysiwygSource;
+    return getMarkdown();
+  }
+
+  /** Untitled documents are named after their first line, like in Sublime Text. */
+  function untitledName(text, max = 40) {
+    const line = (text.split('\n').find((l) => l.trim()) || '')
+      .replace(/^\s*(#{1,6}\s+|[-*+>]\s+|\d+[.)]\s+)/, '')
+      .replace(/[*_`~[\]]/g, '')
+      .trim();
+    if (!line) return 'Unbenannt';
+    return line.length > max ? `${line.slice(0, max).trim()}…` : line;
+  }
+
+  /** What the sidebar and the window title show about a document. */
+  function docInfo(d) {
+    const live = d.id === activeId;
+    const f = live ? state : d;
+    const name = f.isHelp ? f.helpTitle : f.path ? basename(f.path) : untitledName(live ? getMarkdown() : d.content);
+    return { id: d.id, name, path: f.path, dirty: f.dirty, active: live, isHelp: f.isHelp };
+  }
+
   // Relative image paths should resolve against the document's folder.
   function updateBase() {
     let base = document.querySelector('base');
@@ -146,6 +184,7 @@
     }
     try {
       const rel = await api.saveImage({
+        docId: activeId,
         name: blob.name || '',
         type: blob.type,
         data: await blob.arrayBuffer(),
@@ -353,6 +392,7 @@
       if (editor.isMarkdownMode()) rememberTableWidths(editor.getMarkdown());
       // In raw mode the text is exact, so undoing back to the saved state clears "dirty".
       if (editor.isMarkdownMode() && !rich && getMarkdown() === state.baseline) setDirty(false);
+      if (!state.path && !state.isHelp) reportState(); // its name is its first line
       updateCount();
     }, 200);
   }
@@ -367,18 +407,19 @@
 
   function reportState() {
     document.body.classList.toggle('is-dirty', state.dirty);
-    $('doc-name').textContent = state.isHelp ? state.helpTitle : basename(state.path);
+    const infos = docs.map(docInfo);
+    const current = infos.find((i) => i.active);
+    $('doc-name').textContent = current ? current.name : 'Markdowner';
     // LRM marks keep slashes in place despite the RTL truncation trick in CSS.
     $('status-path').textContent = state.isHelp ? 'Integrierte Hilfe – Änderungen werden nicht gespeichert'
       : state.path ? `‎${state.path}‎` : 'Nicht gespeichert';
     $('status-path').title = state.path || '';
     api.reportState({
-      path: state.path,
-      dirty: state.dirty,
-      empty: getMarkdown().trim() === '',
+      docs: infos.map(({ id, dirty, name }) => ({ id, dirty, name })),
+      active: activeId,
       help: state.isHelp,
-      title: state.isHelp ? state.helpTitle : undefined,
     });
+    emit('docs');
   }
 
   function updateCount() {
@@ -390,20 +431,33 @@
     $('status-count').textContent = `${words.toLocaleString('de-DE')} Wörter · ${text.length.toLocaleString('de-DE')} Zeichen${reading}`;
   }
 
-  // ---------- crash recovery: keep a draft of unsaved work ----------
-  let lastDraft = null;
-  setInterval(() => {
-    if (!state.dirty) return;
-    const content = getMarkdown();
-    if (content === lastDraft) return;
-    lastDraft = content;
-    api.saveDraft({ path: state.path, content, mode: state.mode });
-  }, 3000);
-  function clearDraft() {
-    if (lastDraft === null) return;
-    lastDraft = null;
-    api.saveDraft(null);
+  // ---------- drafts: the window's documents for crash recovery and quitting ----------
+  // Every few seconds main gets the list of documents, unsaved ones with their text; it
+  // keeps it in a draft file that a crash or a quit leaves behind for the next start.
+  let lastSession = null;
+  function sessionPayload() {
+    return {
+      active: activeId,
+      docs: docs.filter((d) => !(d.id === activeId ? state.isHelp : d.isHelp)).map((d) => {
+        const live = d.id === activeId;
+        const dirty = live ? state.dirty : d.dirty;
+        return { id: d.id, content: dirty ? (live ? currentContent() : d.content) : undefined };
+      }),
+    };
   }
+  setInterval(() => {
+    const session = sessionPayload();
+    const key = JSON.stringify(session);
+    if (key === lastSession) return;
+    lastSession = key;
+    api.saveDraft(session);
+  }, 3000);
+  // Quitting: the last state of the documents, written before the window closes.
+  function flushDraft() {
+    lastSession = null;
+    api.saveDraft(sessionPayload(), true);
+  }
+  function clearDraft() { lastSession = null; } // the next round writes the new state
 
   // ---------- modes ----------
   function setMode(mode) {
@@ -486,9 +540,35 @@
     });
   }
 
-  function loadDocument(filePath, content, { dirty = false, baseline, keepScroll = false } = {}) {
+  // ---------- undo history per document ----------
+  // Switching documents replaces the editor's text; without care ⌘Z would bring back the
+  // previous document. Each document keeps its own ProseMirror state (history, cursor) and
+  // gets it back if the editor still matches; otherwise its history starts empty.
+  const samePlugins = (a, b) => a.plugins.length === b.plugins.length && a.plugins.every((p, i) => p === b.plugins[i]);
+  function resetHistory(view) {
+    if (!view) return;
+    const st = view.state;
+    view.updateState(st.constructor.create({ doc: st.doc, plugins: st.plugins, selection: st.selection }));
+  }
+  function stashHistory() {
+    const view = pmView(editor);
+    return view ? { state: view.state, wysiwyg: editor.isWysiwygMode() } : null;
+  }
+  /** True if the document's own state (and so its cursor) came back. */
+  function restoreHistory(pm) {
+    const view = pmView(editor);
+    if (!view) return false;
+    if (pm && pm.wysiwyg === editor.isWysiwygMode() && samePlugins(pm.state, view.state) && pm.state.doc.eq(view.state.doc)) {
+      view.updateState(pm.state);
+      return true;
+    }
+    resetHistory(view);
+    return false;
+  }
+
+  function loadDocument(filePath, content, { dirty = false, baseline, keepScroll = false, scroll: savedScroll = null, pm } = {}) {
     const pathChanged = filePath !== state.path;
-    const scroll = keepScroll ? captureScroll() : null;
+    const scroll = keepScroll ? captureScroll() : savedScroll;
     state.path = filePath;
     updateBase();
     const text = normalize(content);
@@ -498,14 +578,19 @@
     rememberTableWidths(text);
     silently(() => editor.setMarkdown(text, false));
     if (rich) silently(() => rich.setMarkdown(text, false));
+    // Another document came to the front (pm given, null for a new one): its own history.
+    let ownCursor = false;
+    if (pm !== undefined) {
+      ownCursor = restoreHistory(pm);
+      if (rich) resetHistory(pmView(rich));
+    }
     if (state.mode === 'view') renderViewer();
     state.dirty = dirty;
-    lastDraft = null;
-    if (!dirty) api.saveDraft(null);
+    lastSession = null;
     reportState();
     updateCount();
     if (scroll) requestAnimationFrame(() => restoreScroll(scroll));
-    else if (state.mode !== 'view') editor.moveCursorToStart(true);
+    else if (state.mode !== 'view' && !ownCursor) editor.moveCursorToStart(true);
     emit('load', { pathChanged });
     emitChange();
   }
@@ -519,10 +604,11 @@
     }
     try {
       const saved = await api.saveFile({
-        path: state.path,
+        docId: activeId,
         content,
         saveAs: saveAs || state.isHelp,
-        defaultName: state.isHelp ? `${state.helpTitle}.md` : undefined,
+        defaultName: state.isHelp ? `${state.helpTitle}.md`
+          : !state.path ? `${untitledName(content, 60).replace(/…$/, '').replace(/[\\/:]/g, '-')}.md` : undefined,
       });
       if (!saved) return false;
       const pathChanged = saved !== state.path;
@@ -548,15 +634,10 @@
   }
 
   // ---------- external changes ----------
-  api.onFileChanged(({ path, content }) => {
-    if (path !== state.path) return;
-    const text = normalize(content);
-    if (text === state.baseline) return; // our own save, or no real change
-    if (!state.dirty) {
-      loadDocument(path, text, { keepScroll: true });
-      showBanner('Die Datei wurde außerhalb von Markdowner geändert und neu geladen.', [], { timeout: 4000 });
-      return;
-    }
+  const docByPath = (p) => docs.find((d) => (d.id === activeId ? state.path : d.path) === p);
+
+  /** The file of the active document changed on disk while it has unsaved changes here. */
+  function askAboutExternalChange(path, text) {
     showBanner('Die Datei wurde außerhalb von Markdowner geändert. Du hast hier ungespeicherte Änderungen.', [
       { label: 'Externe Version laden', run: () => loadDocument(path, text, { keepScroll: true }) },
       {
@@ -566,30 +647,156 @@
         run: () => { state.baseline = text; },
       },
     ], { tone: 'warn' });
-  });
-
-  api.onFileMissing(({ path }) => {
-    if (path !== state.path) return;
-    setDirty(true);
+  }
+  function reportMissing() {
     showBanner('Die Datei wurde gelöscht oder verschoben. Speichere, um sie wiederherzustellen.', [
       { label: 'Speichern unter …', primary: true, run: () => save({ saveAs: true }) },
     ], { tone: 'warn' });
+  }
+
+  api.onFileChanged(({ path, content }) => {
+    const d = docByPath(path);
+    if (!d) return;
+    const text = normalize(content);
+    if (d.id !== activeId) {
+      // In the background: a saved document simply follows the file; an unsaved one asks
+      // when it comes to the front.
+      if (text === d.baseline) return;
+      if (!d.dirty) Object.assign(d, { content: text, baseline: text, pm: null });
+      else d.external = text;
+      return;
+    }
+    if (text === state.baseline) return; // our own save, or no real change
+    if (!state.dirty) {
+      loadDocument(path, text, { keepScroll: true });
+      showBanner('Die Datei wurde außerhalb von Markdowner geändert und neu geladen.', [], { timeout: 4000 });
+      return;
+    }
+    askAboutExternalChange(path, text);
   });
 
-  api.onRestoreDraft(({ path, content, diskContent, savedAt }) => {
-    loadDocument(path || null, content, {
-      dirty: true,
-      baseline: diskContent ?? '',
-    });
-    lastDraft = null; // write a fresh draft for this window soon
+  api.onFileMissing(({ path }) => {
+    const d = docByPath(path);
+    if (!d) return;
+    if (d.id !== activeId) {
+      Object.assign(d, { dirty: true, missing: true });
+      reportState();
+      return;
+    }
+    setDirty(true);
+    reportMissing();
+  });
+
+  // ---------- switching, opening and closing documents ----------
+  function addDoc(fields) {
+    const content = normalize(fields.content || '');
+    const d = {
+      id: fields.id,
+      path: fields.path || null,
+      isHelp: !!fields.isHelp,
+      helpTitle: fields.helpTitle || 'Markdowner-Hilfe',
+      baseDir: fields.baseDir || null,
+      content,
+      baseline: fields.baseline != null ? normalize(fields.baseline) : content,
+      dirty: !!fields.dirty,
+      scroll: null,
+      pm: null,
+      external: null,
+      missing: false,
+    };
+    docs.push(d);
+    if (docs.length > 1) emit('doc-added');
+    return d;
+  }
+
+  /** Keeps the active document's state in its record before another one comes to the front. */
+  function stash() {
+    const d = activeDoc();
+    if (!d) return;
+    d.content = currentContent({ sync: true });
+    DOC_FIELDS.forEach((k) => { d[k] = state[k]; });
+    d.scroll = captureScroll();
+    d.pm = stashHistory();
+  }
+
+  function activate(id) {
+    const d = docs.find((x) => x.id === id);
+    if (!d || id === activeId) return;
+    stash();
+    activeId = id;
+    hideBanner();
+    state.isHelp = d.isHelp;
+    state.helpTitle = d.helpTitle;
+    state.baseDir = d.baseDir;
+    loadDocument(d.path, d.content, { dirty: d.dirty, baseline: d.baseline, scroll: d.scroll, pm: d.pm });
+    // News from the background, told now that the document is in front.
+    if (d.missing) { d.missing = false; reportMissing(); }
+    else if (d.external !== null) { const text = d.external; d.external = null; askAboutExternalChange(d.path, text); }
+  }
+
+  function nextDoc(step) {
+    if (docs.length < 2) return;
+    const i = docs.findIndex((d) => d.id === activeId);
+    activate(docs[(i + step + docs.length) % docs.length].id);
+  }
+
+  /** Closes a document (asking about unsaved changes); the last one closes the window. */
+  async function closeDoc(id = activeId) {
+    const d = docs.find((x) => x.id === id);
+    if (!d) return false;
+    const dirty = d.id === activeId ? state.dirty : d.dirty;
+    if (dirty) {
+      activate(id);
+      const choice = await api.confirmClose(docInfo(d).name);
+      if (choice === 2) return false;
+      if (choice === 0 && !(await save())) return false;
+    }
+    const index = docs.indexOf(d);
+    docs.splice(index, 1);
+    api.docClosed(id);
+    if (!docs.length) { api.closeWindow(); return true; }
+    if (id === activeId) {
+      activeId = null; // nothing to keep of the closed one
+      activate(docs[Math.min(index, docs.length - 1)].id);
+    } else {
+      reportState();
+    }
+    return true;
+  }
+
+  /** Window closing with unsaved documents and the user chose to save them. */
+  async function saveAllAndClose() {
+    for (const d of [...docs]) {
+      const dirty = d.id === activeId ? state.dirty : d.dirty;
+      if (!dirty) continue;
+      activate(d.id);
+      if (!(await save())) return;
+    }
+    api.closeWindow();
+  }
+
+  api.onRestoreDocs(({ docs: list, active, quit, savedAt }) => {
+    list.forEach((r) => addDoc({
+      id: r.docId,
+      path: r.path,
+      content: r.content,
+      baseline: r.dirty ? (r.diskContent ?? '') : r.content,
+      dirty: r.dirty,
+    }));
+    activate(active ?? list[list.length - 1].docId);
+    const unsaved = list.filter((r) => r.dirty);
+    // Kept over a quit: just carry on. Only a file gone meanwhile needs a word.
+    if (quit) {
+      const gone = unsaved.filter((r) => r.path && r.diskContent == null).map((r) => basename(r.path));
+      if (gone.length) {
+        showBanner(`${gone.map((n) => `„${n}“`).join(', ')} gibt es nicht mehr – die ungespeicherten Änderungen sind noch da.`, [{ label: 'OK', primary: true }], { tone: 'warn' });
+      }
+      return;
+    }
+    if (!unsaved.length) return;
     const when = new Date(savedAt).toLocaleString('de-DE', { dateStyle: 'short', timeStyle: 'short' });
-    showBanner(`Ungespeicherte Änderungen vom ${when} wurden wiederhergestellt.`, [
-      ...(diskContent != null ? [{
-        label: 'Verwerfen',
-        run: () => loadDocument(path, diskContent),
-      }] : []),
-      { label: 'OK', primary: true },
-    ]);
+    const what = unsaved.length === 1 ? 'Ungespeicherte Änderungen' : `Ungespeicherte Änderungen an ${unsaved.length} Dokumenten`;
+    showBanner(`${what} vom ${when} wurden wiederhergestellt.`, [{ label: 'OK', primary: true }]);
   });
 
   // ---------- export / print ----------
@@ -747,14 +954,22 @@
   }
 
   // ---------- wiring ----------
-  api.onFileOpened(({ path, content, help = false, helpTitle = 'Markdowner-Hilfe', baseDir = null, anchor = null }) => {
-    hideBanner();
-    state.isHelp = help;
-    state.helpTitle = helpTitle;
-    state.baseDir = help ? baseDir : null;
-    loadDocument(path, content);
+  api.onFileOpened(({ docId, path, content, help = false, helpTitle = 'Markdowner-Hilfe', baseDir = null, anchor = null }) => {
+    // An untouched, empty untitled document gives way to an opened file.
+    const current = activeDoc();
+    if (path && current && !state.path && !state.isHelp && !state.dirty && getMarkdown().trim() === '') {
+      docs.splice(docs.indexOf(current), 1);
+      api.docClosed(current.id);
+      activeId = null;
+    }
+    addDoc({ id: docId, path, content, isHelp: help, helpTitle, baseDir: help ? baseDir : null });
+    activate(docId);
     if (help) setMode('view');
     if (anchor) setTimeout(() => window.editing.jumpToAnchor(anchor), 300);
+  });
+  api.onActivateDoc(({ docId, anchor }) => {
+    activate(docId);
+    if (anchor) setTimeout(() => window.editing.jumpToAnchor(anchor), activeId === docId ? 300 : 0);
   });
   api.onRevealAnchor((anchor) => window.editing.jumpToAnchor(anchor));
 
@@ -778,7 +993,10 @@
     switch (cmd) {
       case 'save': await save(); break;
       case 'save-as': await save({ saveAs: true }); break;
-      case 'save-and-close': if (await save()) api.closeWindow(); break;
+      case 'save-all-and-close': await saveAllAndClose(); break;
+      case 'close-doc': await closeDoc(); break;
+      case 'next-doc': nextDoc(arg); break;
+      case 'flush-draft': flushDraft(); break;
       case 'export-html': await runExport('html'); break;
       case 'export-pdf': await runExport('pdf'); break;
       case 'print': await runExport('print'); break;
@@ -864,6 +1082,10 @@
     currentHeadingIndex,
     openPath: (p, opts) => api.openPath(p, opts),
     showBanner,
+    listDocs: () => docs.map(docInfo),
+    activateDoc: activate,
+    closeDoc,
+    newDoc: () => api.newDoc(),
   };
 
   // The extended edition may add a renderer script (src/pro/renderer.js); it is missing in

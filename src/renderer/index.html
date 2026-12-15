@@ -47,6 +47,15 @@
 
   <div class="body-row">
     <aside class="sidebar" id="sidebar" hidden aria-label="Seitenleiste">
+      <section class="doc-section" aria-labelledby="doc-head-label">
+        <div class="doc-head">
+          <span id="doc-head-label">Geöffnet</span>
+          <button class="icon-btn small" id="doc-new" title="Neues Dokument (⌘N)">
+            <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 4.5v11M4.5 10h11"/></svg>
+          </button>
+        </div>
+        <div class="doc-list" id="doc-list" role="list"></div>
+      </section>
       <div class="sidebar-tabs" role="tablist">
         <button role="tab" data-panel="outline" aria-selected="true">Gliederung</button>
         <button role="tab" data-panel="files" aria-selected="false">Dateien</button>

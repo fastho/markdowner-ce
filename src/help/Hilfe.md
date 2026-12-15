@@ -100,12 +100,14 @@ Das bleibt gültiges Standard-Markdown. GitHub und die meisten anderen Programme
 
 ## Dateien öffnen und speichern
 
-- **Neu** (⌘N) öffnet ein leeres Fenster, **Öffnen** (⌘O) eine vorhandene Datei.
+- **Neu** (⌘N) legt ein neues, unbenanntes Dokument im selben Fenster an, **Öffnen** (⌘O) holt eine vorhandene Datei dazu. **Neues Fenster** (⇧⌘N) gibt es auch.
 - **Ziehen:** Markdown-Dateien kannst du ins Fenster oder auf das Dock-Symbol ziehen.
 - **Finder:** Liegt Markdowner im Programme-Ordner, öffnet ein Doppelklick auf eine `.md`-Datei sie direkt in Markdowner.
 - **Zuletzt benutzt** findest du im Menü **Ablage**.
-- Jede Datei bekommt ein eigenes Fenster. Ist eine Datei schon offen, holt Markdowner ihr Fenster nach vorn.
-- **Speichern** (⌘S) und **Speichern unter** (⇧⌘S). Ungespeicherte Änderungen erkennst du am orangen Punkt neben dem Dateinamen; beim Schließen fragt Markdowner nach.
+- **Mehrere Dokumente in einem Fenster:** Alle geöffneten Dokumente stehen links in der Seitenleiste unter **Geöffnet** – ein Klick wechselt, ⌃Tab / ⌃⇧Tab gehen zum nächsten / vorherigen. Jedes Dokument behält beim Wechseln seinen Text, seine Scrollposition und sein eigenes Widerrufen (⌘Z). Ist eine Datei schon offen, holt Markdowner sie nach vorn statt sie doppelt zu öffnen.
+- **Schließen:** ⌘W (oder das × in der Liste, oder ein Klick mit dem Mausrad) schließt das Dokument, das letzte schließt das Fenster. ⇧⌘W schließt das ganze Fenster. Ungespeicherte Dokumente tragen in der Liste einen Punkt; beim Schließen fragt Markdowner nach.
+- **Speichern** (⌘S) und **Speichern unter** (⇧⌘S). Ungespeicherte Änderungen erkennst du am orangen Punkt neben dem Dateinamen.
+- **Nichts geht verloren:** Ein neues Dokument (⌘N) braucht keinen Ordner und muss nicht gespeichert werden. Es heißt nach seiner ersten Zeile. Beendest du Markdowner (⌘Q), fragt es nicht nach: Beim nächsten Start sind alle Fenster mit allen Dokumenten wieder da, an derselben Stelle auf dem Bildschirm – ungespeicherte, ob unbenannt oder Datei, mit ihrem ungespeicherten Text. Gespeichert wird erst, wenn du es willst; dann fragt Markdowner nach Ort und Namen. Auch nach einem Absturz sind die Texte wieder da (zwischengespeichert alle paar Sekunden).
 
 Markdowner liest und schreibt die Endungen `.md`, `.markdown`, `.mdown`, `.mkd` und `.txt`.
 
@@ -141,11 +143,11 @@ Damit das klappt, muss das Dokument bereits gespeichert sein – Markdowner frag
 
 ## Seitenleiste
 
-Die Seitenleiste (⌃⌘S oder das Symbol ganz links oben) hat zwei Bereiche:
+Die Seitenleiste (⌃⌘S oder das Symbol ganz links oben) zeigt oben unter **Geöffnet** die Dokumente des Fensters (siehe *Dateien öffnen und speichern*; das **+** dort legt ein neues an). Sobald ein zweites Dokument dazukommt, blendet Markdowner sie ein. Darunter liegen zwei Bereiche:
 
 - **Gliederung** (⇧⌘O) listet alle Überschriften. Ein Klick springt zur Stelle. Farbig hervorgehoben ist der Abschnitt, in dem die Schreibmarke steht – im Split-Modus die des Quelltexts links, im Lesemodus der Abschnitt oben im Fenster. Nach einem Klick bleibt die angeklickte Überschrift markiert, bis du scrollst oder die Schreibmarke bewegst.
 - **Dateien** (⇧⌘D) zeigt die Markdown-Dateien im Ordner des Dokuments, mit aufklappbaren Unterordnern. Über das Ordner-Symbol wählst du einen anderen Ordner. Ein Klick auf eine Datei öffnet sie im selben Fenster, wenn dort nichts ungespeichert ist – sonst in einem neuen.
-- **Neue Datei:** Das **+** im Dateien-Tab (oder *Ablage → Neue Datei im Ordner …*, ⌥⌘N) fragt nach einem Namen und legt die Datei im angezeigten Ordner an; „.md“ wird ergänzt. Mit Schrägstrich landet sie in einem Unterordner („notizen/idee“), der bei Bedarf entsteht. Vorhandene Dateien werden nie überschrieben. Die neue Datei öffnet sich sofort; esc bricht ab.
+- **Neue Datei:** Das **+** im Dateien-Tab (oder *Ablage → Neue Datei im Ordner …*, ⌥⌘N) fragt nach einem Namen und legt die Datei im angezeigten Ordner an; „.md“ wird ergänzt. Mit Schrägstrich landet sie in einem Unterordner („notizen/idee“), der bei Bedarf entsteht. Vorhandene Dateien werden nie überschrieben. Die neue Datei öffnet sich sofort; esc bricht ab. Hat das Dokument noch keinen Ordner, legt **+** einfach ein neues, unbenanntes Dokument an.
 
 Die Breite der Seitenleiste änderst du, indem du ihren rechten Rand ziehst. Ein Doppelklick auf den Rand stellt die ursprüngliche Breite wieder her.
 
@@ -224,7 +226,9 @@ Markdowner Community Edition ist freie Software unter der GNU General Public Lic
 
 | Kürzel | Funktion |
 | --- | --- |
-| ⌘N | Neues Dokument |
+| ⌘N / ⇧⌘N | Neues Dokument / neues Fenster |
+| ⌘W / ⇧⌘W | Dokument / Fenster schließen |
+| ⌃Tab / ⌃⇧Tab | Nächstes / vorheriges Dokument |
 | ⌥⌘N | Neue Datei im Ordner (Dateien-Tab) |
 | ⌘O | Öffnen |
 | ⌘S / ⇧⌘S | Speichern / Speichern unter |
